@@ -224,6 +224,12 @@ impl SourceService {
         })
         .to_string())
     }
+    pub fn plugin_descriptions(&self, keys: Vec<String>, request: Arc<Request>) -> Result<String> {
+        Ok(self
+            .catalog
+            .management_descriptions(&keys, || budget(&request))?
+            .to_string())
+    }
     pub fn clear_site_cookies(
         &self,
         key: String,

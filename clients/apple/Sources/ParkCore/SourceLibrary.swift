@@ -775,6 +775,7 @@ extension ProgressSession {
     public let id: String
     public let name: String
     public let enabled: Bool
+    public let disabledByCheck: Bool
     public let thirdParty: Bool
     public let availability: String
     public let repositoryURL, pluginURL: String?
@@ -833,6 +834,7 @@ extension ProgressSession {
           fallbackNames = Dictionary(uniqueKeysWithValues: try library.bundledSites())
         }
         return ManagedSite(id: key, name: details?.name ?? fallbackNames?[key] ?? key, enabled: row["enabled"] as? Bool ?? true,
+                           disabledByCheck: row["enabled"] as? Bool == false && row["disabledByCheck"] as? Bool == true,
                            thirdParty: origin != "official" && origin != "builtin",
                            availability: row["availability"] as? String ?? "unchecked",
                            repositoryURL: row["repositoryUrl"] as? String,
@@ -989,10 +991,14 @@ extension ProgressSession {
     }
   }
 
-  public func checkSites(_ library: SourceLibrary, keys: [String], request: Request = Request()) async throws -> Set<String> {
+  public func checkSites(_ library: SourceLibrary, keys: [String], disableUnavailable: Bool = false,
+                         request: Request = Request()) async throws -> Set<String> {
     let root = directory
     return try await run(request: request) { _, request in
       let service = try library.service(directory: root, request: request)
+      if disableUnavailable {
+        return Set(try service.checkAndDisableUnavailableSites(keys: keys, request: request))
+      }
       return Set(try service.checkSiteAvailability(keys: keys, request: request))
     }
   }

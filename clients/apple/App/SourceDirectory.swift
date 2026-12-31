@@ -395,12 +395,15 @@ private struct SiteListFilter: Equatable {
   var category = ""
   var active: Bool { !query.isEmpty || !category.isEmpty }
 
-  func matches(_ id: String, _ name: String, _ summary: String, _ domain: String, tr: (String) -> String) -> Bool {
-    guard category.isEmpty || category == domain else { return false }
-    guard !query.isEmpty else { return true }
+  func matcher(tr: (String) -> String) -> (String, String, String, String) -> Bool {
     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    let title = tr(appleCategoryOptions.first { $0.id == domain }?.label ?? domain)
-    return term.isEmpty || [id, name, summary, domain, title].contains { $0.localizedCaseInsensitiveContains(term) }
+    let labels = term.isEmpty ? [:] : Dictionary(uniqueKeysWithValues: appleCategoryOptions.map { ($0.id, tr($0.label)) })
+    return { id, name, summary, domain in
+      guard category.isEmpty || category == domain else { return false }
+      return term.isEmpty || name.localizedCaseInsensitiveContains(term) || id.localizedCaseInsensitiveContains(term)
+        || domain.localizedCaseInsensitiveContains(term) || labels[domain]?.localizedCaseInsensitiveContains(term) == true
+        || summary.localizedCaseInsensitiveContains(term)
+    }
   }
 }
 
@@ -427,6 +430,7 @@ private struct SiteFilterBar: View {
 
 private struct RepositoryReviewSheet: View {
   let batch: ProgressSession.SiteBatch
+  let checkNotice: String
   let tr: (String) -> String
   let confirm: () -> Void
   @Environment(\.dismiss) private var dismiss
@@ -442,7 +446,7 @@ private struct RepositoryReviewSheet: View {
       Text(tr("安装并检测") + " (\(batch.sites.count) / \(batch.indices.count))").font(.headline)
       List {
         Text(tr("只安装你信任的站点：站点脚本可以访问网络，并读取它所属站点的登录信息。")).font(.callout)
-        Text(tr("仅检测已启用站点的默认列表。检测不会更改站点的启用状态。"))
+        Text(checkNotice)
           .font(.caption).foregroundStyle(.secondary)
         if batch.sites.isEmpty {
           Section(header: Text(tr("未完成") + " (\(batch.skippedNames.count))")) { skipped }
@@ -480,15 +484,17 @@ private struct RepositoryReviewSheet: View {
 private let siteStatuses = [
   ("", "全部状态"), ("available", "可用"), ("unavailable", "不可用"), ("attention", "需处理"),
   ("uncertain", "网络异常"), ("unsupported", "不支持检测"), ("unchecked", "未检测"),
-  ("disabled", "已停用"), ("enabled", "已启用")
+  ("disabled", "已停用"), ("auto", "自动停用"), ("enabled", "已启用")
 ]
 
 private extension ProgressSession.ManagedSite {
+  var disabledTitle: String { disabledByCheck ? "自动停用" : "已停用" }
   var statusTitle: String { siteStatuses.first { $0.0 == availability }?.1 ?? "未检测" }
   func matchesStatus(_ status: String) -> Bool {
     switch status {
     case "": return true
     case "disabled": return !enabled
+    case "auto": return disabledByCheck
     case "enabled": return enabled
     default: return availability == status
     }
@@ -524,6 +530,11 @@ private extension ProgressSession.ManagedSite {
   @State private var review: ProgressSession.SiteBatch?
   @State private var applyingUpdates = false
   @State private var autoCheck = false
+  @AppStorage("disableUnavailableSitesAfterCheck") private var disableUnavailable = false
+  private var checkNotice: String {
+    tr(disableUnavailable ? "只停用明确不可用的站点。网络异常或需要登录时保留原状。停用后需手动启用。" :
+      "仅检测已启用站点的默认列表。检测不会更改站点的启用状态。")
+  }
   @State private var pendingUpdate: ProgressSession.SiteUpdate?
 
   @State private var filter = SiteListFilter()
@@ -541,7 +552,9 @@ private extension ProgressSession.ManagedSite {
   private var repositories: [String] { Set(rows.compactMap(\.repositoryURL)).sorted() }
 
   private var matching: [ProgressSession.ManagedSite] {
-    rows.filter { filter.matches($0.id, $0.name, $0.summary, $0.category, tr: tr) }
+    guard filter.active else { return rows }
+    let matches = filter.matcher(tr: tr)
+    return rows.filter { matches($0.id, $0.name, $0.summary, $0.category) }
   }
   private var visible: [ProgressSession.ManagedSite] { matching.filter { $0.matchesStatus(status) } }
   private var chosen: [ProgressSession.ManagedSite] { visible.filter { selected.contains($0.id) } }
@@ -575,7 +588,6 @@ private extension ProgressSession.ManagedSite {
         retry = nil
       }
       if Task.isCancelled && refresh {
-        if batch != nil { changed(clearSummary: false) }
         await Task { await reloadAfterStop(batch) }.value
       }
       if Task.isCancelled { retry = nil }
@@ -607,6 +619,7 @@ private extension ProgressSession.ManagedSite {
         committed.insert(row.id)
       }
     }
+    if !committed.isSubset(of: installedKeys) { changed(clearSummary: false) }
     installedKeys.formUnion(committed)
     retainPending(batch, installed: committed)
   }
@@ -649,8 +662,8 @@ private extension ProgressSession.ManagedSite {
   private func check(_ keys: [String], afterInstall: Bool = false) async throws {
     if !afterInstall { checkedKeys.removeAll(); installedKeys.removeAll() }
     operationTitle = "检测可用性"
-    let applied = try await session.checkSites(library, keys: keys, request: beginBatchRequest())
-    // 仅更新检测结果，保留待审阅的插件更新和用户的站点排序。
+    let applied = try await session.checkSites(library, keys: keys, disableUnavailable: disableUnavailable,
+                                               request: beginBatchRequest())
     checkedKeys.formUnion(applied)
   }
 
@@ -715,11 +728,11 @@ private extension ProgressSession.ManagedSite {
     }
   }
 
-  private var statusControls: some View {
-    let candidates = matching
+  private func statusControls(_ candidates: [ProgressSession.ManagedSite], results: [ProgressSession.ManagedSite]) -> some View {
     let counts = candidates.reduce(into: [String: Int]()) { counts, row in
       counts[row.availability, default: 0] += 1
       counts[row.enabled ? "enabled" : "disabled", default: 0] += 1
+      if row.disabledByCheck { counts["auto", default: 0] += 1 }
     }
     return ParkAdaptiveToolbar { _ in
       Menu {
@@ -742,7 +755,7 @@ private extension ProgressSession.ManagedSite {
       }
       .buttonStyle(ParkGlassPillButtonStyle())
       if !selecting {
-        let keys = candidates.filter { $0.matchesStatus(status) && $0.enabled }.map(\.id)
+        let keys = results.filter(\.enabled).map(\.id)
         Button(tr("检测可用性") + " (\(keys.count))") {
           startCheck(keys)
         }.buttonStyle(ParkPrimaryPillButtonStyle()).disabled(measuring || keys.isEmpty)
@@ -750,83 +763,82 @@ private extension ProgressSession.ManagedSite {
     }
   }
 
-  @ViewBuilder private var actions: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 10) {
-        if selecting {
-          Button(tr("取消")) { selecting = false; selected.removeAll() }
-            .buttonStyle(ParkGlassPillButtonStyle())
-          Button(tr(selected.count == visible.count ? "取消全选" : "全选")) {
-            selected = selected.count == visible.count ? [] : Set(visible.map(\.id))
-          }
-            .buttonStyle(ParkGlassPillButtonStyle())
-          Menu {
-            let keys = chosen.filter { $0.enabled }.map(\.id)
-            Button(tr("检测可用性") + " (\(keys.count))") {
-              selecting = false
-              selected.removeAll()
-              startCheck(keys)
-            }.disabled(keys.isEmpty)
-            Button(tr("启用")) { edit("enable") }
-            Button(tr("停用")) { edit("disable") }
-            Button(tr("置顶")) { edit("first") }
-            Button(tr("置底")) { edit("last") }
-            Menu(tr("选择分类")) {
-              Button(tr("默认")) { edit("category") }
-              ForEach(discoveryDomains(order: [], dimension: "all", media: "all"), id: \.self) { id in
-                Button(tr(appleCategoryOptions.first { $0.id == id }?.label ?? id)) { edit("category", id) }
-              }
+  @ViewBuilder private func actions(_ results: [ProgressSession.ManagedSite]) -> some View {
+    ParkAdaptiveToolbar { _ in
+      if selecting {
+        Button(tr("取消")) { selecting = false; selected.removeAll() }
+          .buttonStyle(ParkGlassPillButtonStyle())
+        Button(tr(selected.count == results.count ? "取消全选" : "全选")) {
+          selected = selected.count == results.count ? [] : Set(results.map(\.id))
+        }
+          .buttonStyle(ParkGlassPillButtonStyle())
+        Menu {
+          let keys = results.filter { $0.enabled && selected.contains($0.id) }.map(\.id)
+          Button(tr("检测可用性") + " (\(keys.count))") {
+            selecting = false
+            selected.removeAll()
+            startCheck(keys)
+          }.disabled(keys.isEmpty)
+          Button(tr("启用")) { edit("enable") }
+          Button(tr("停用")) { edit("disable") }
+          Button(tr("置顶")) { edit("first") }
+          Button(tr("置底")) { edit("last") }
+          Menu(tr("选择分类")) {
+            Button(tr("默认")) { edit("category") }
+            ForEach(discoveryDomains(order: [], dimension: "all", media: "all"), id: \.self) { id in
+              Button(tr(appleCategoryOptions.first { $0.id == id }?.label ?? id)) { edit("category", id) }
             }
-            Button(tr("卸载"), role: .destructive) { removing = true }.disabled(removable.isEmpty)
-          } label: {
-            Label(tr("批量操作") + " (\(selected.count))", systemImage: "checklist")
           }
-          .buttonStyle(ParkPrimaryPillButtonStyle())
-          .disabled(selected.isEmpty)
-        } else if measuring {
-          Button { measuring = false } label: {
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text(tr("取消探测")) }
-          }
-          .buttonStyle(ParkGlassPillButtonStyle())
-        } else {
-          Button { selecting = true } label: {
-            Label(tr("批量操作"), systemImage: "checklist")
-          }
-          .buttonStyle(ParkGlassPillButtonStyle())
-          .disabled(visible.isEmpty)
+          Button(tr("卸载"), role: .destructive) { removing = true }.disabled(removable.isEmpty)
+        } label: {
+          Label(tr("批量操作") + " (\(selected.count))", systemImage: "checklist")
+        }
+        .buttonStyle(ParkPrimaryPillButtonStyle())
+        .disabled(selected.isEmpty)
+      } else if measuring {
+        Button { measuring = false } label: {
+          HStack(spacing: 6) { ProgressView().controlSize(.small); Text(tr("取消探测")) }
+        }
+        .buttonStyle(ParkGlassPillButtonStyle())
+      } else {
+        Button { selecting = true } label: {
+          Label(tr("批量操作"), systemImage: "checklist")
+        }
+        .buttonStyle(ParkGlassPillButtonStyle())
+        .disabled(results.isEmpty)
 
-          Button { Task { await checkUpdates() } } label: {
-            Label(tr("检查更新"), systemImage: "arrow.triangle.2.circlepath")
-          }
-          .buttonStyle(ParkGlassPillButtonStyle())
+        Button { Task { await checkUpdates() } } label: {
+          Label(tr("检查更新"), systemImage: "arrow.triangle.2.circlepath")
+        }
+        .buttonStyle(ParkGlassPillButtonStyle())
 
+        Menu {
+          Toggle(tr("启动时检查插件更新"), isOn: Binding(get: { autoCheck }, set: { value in
+            Task { await update(refresh: false) {
+              try await session.setPrivacyPreference("autoSourceUpdates", enabled: value)
+              autoCheck = value
+            } }
+          }))
           Button { measuring = true } label: {
             Label(tr("测速并自动排序"), systemImage: "speedometer")
-          }
-          .buttonStyle(ParkGlassPillButtonStyle())
-          .disabled(rows.isEmpty)
-
+          }.disabled(rows.isEmpty)
           Button { categories = true } label: {
             Label(tr("分类顺序"), systemImage: "line.3.horizontal.decrease")
           }
-          .buttonStyle(ParkGlassPillButtonStyle())
-
           if displayOrder.measured {
             Button(tr("恢复原显示顺序")) { displayOrder.clear() }
-              .buttonStyle(ParkGlassPillButtonStyle())
           }
-
           Button { confirm = true } label: {
             Label(tr("恢复默认顺序"), systemImage: "arrow.counterclockwise")
           }
-          .buttonStyle(ParkGlassPillButtonStyle())
-          .disabled(measuring)
+        } label: {
+          Label(tr("更多"), systemImage: "ellipsis").labelStyle(.iconOnly)
         }
+        .buttonStyle(ParkCircleGlassButtonStyle())
       }
-      .parkGlassGroup(spacing: 8)
-      .padding(.horizontal)
-      .padding(.vertical, 4)
     }
+    .padding(.horizontal)
+    .padding(.vertical, 4)
     if let notice { Text(tr(notice)).font(.caption).foregroundStyle(.secondary).padding(.horizontal) }
     if !updates.isEmpty && !selecting {
       Button(tr("更新全部") + " (\(updates.count))") { applyingUpdates = true }
@@ -882,9 +894,10 @@ private extension ProgressSession.ManagedSite {
 
   @ViewBuilder private var siteChoices: some View {
     let available = newSites(repository)
+    let matches = importFilter.matcher(tr: tr)
     let shown = repository.indices.filter { index in
       let item = repository[index]
-      return importFilter.matches(item.key ?? "", item.name, item.description ?? "", item.category ?? "other", tr: tr)
+      return matches(item.key ?? "", item.name, item.description ?? "", item.category ?? "other")
     }
     let only = available.intersection(shown)
     let all = available.isEmpty ? !selection.isEmpty : available.isSubset(of: selection)
@@ -987,7 +1000,7 @@ private extension ProgressSession.ManagedSite {
 
   @ViewBuilder private func siteRow(_ row: ProgressSession.ManagedSite, index: Int, count: Int) -> some View {
     let latency = displayOrder.elapsed[row.id].map { "\(Int(($0 * 1000).rounded())) ms" }
-    let disabled = row.enabled ? nil : tr("已停用")
+    let disabled = row.enabled ? nil : tr(row.disabledTitle)
     let status = [latency, tr(row.statusTitle), disabled].compactMap { $0 }.joined(separator: " · ")
     let title = HStack(spacing: 10) {
       ParkSiteBadge(name: row.name, size: 28)
@@ -1020,6 +1033,8 @@ private extension ProgressSession.ManagedSite {
   }
 
   var body: some View {
+    let candidates = repository.isEmpty ? matching : []
+    let results = status.isEmpty ? candidates : candidates.filter { $0.matchesStatus(status) }
     VStack(alignment: .leading, spacing: 6) {
       ParkSubpageHeader(title: tr("站点管理"), backLabel: tr("返回"), back: back) {
         if repository.isEmpty {
@@ -1030,7 +1045,7 @@ private extension ProgressSession.ManagedSite {
           .disabled(measuring || selecting)
         }
       }
-      if repository.isEmpty { actions }
+      if repository.isEmpty { actions(results) }
       if failed {
         Button(tr("操作失败，请重试"), action: retryFailed)
           .buttonStyle(ParkGlassPillButtonStyle()).padding(.horizontal)
@@ -1039,13 +1054,6 @@ private extension ProgressSession.ManagedSite {
       List {
         if !selecting {
           if repository.isEmpty {
-            Toggle(tr("自动检查"), isOn: Binding(get: { autoCheck }, set: { value in
-              Task { await update {
-                try await session.setPrivacyPreference("autoSourceUpdates", enabled: value)
-                autoCheck = value
-              } }
-            }))
-            .disabled(measuring)
             if !updates.isEmpty { Section(header: Text(tr("确认前请核对插件来源和版本。"))) { updateList } }
           } else {
             Section(header: Text(tr("选择要安装的站点"))) {
@@ -1072,13 +1080,13 @@ private extension ProgressSession.ManagedSite {
         if repository.isEmpty {
           SiteFilterBar(filter: $filter, categories: rows.map(\.category), tr: tr)
             .onChange(of: filter) { _ in selected.removeAll() }
-          statusControls
+          statusControls(candidates, results: results)
           checkSummary
           if !selecting {
-            Text(tr("仅检测已启用站点的默认列表。检测不会更改站点的启用状态。"))
+            Toggle(tr("自动停用不可用站点"), isOn: $disableUnavailable).disabled(measuring)
+            Text(checkNotice)
               .font(.caption).foregroundStyle(.secondary)
           }
-          let results = visible
           if filter.active || !status.isEmpty {
             Text(results.isEmpty ? tr("没有找到") : "\(results.count) / \(rows.count)").font(.caption)
           }
@@ -1089,7 +1097,7 @@ private extension ProgressSession.ManagedSite {
               })) {
                 VStack(alignment: .leading) {
                   Text(row.name)
-                  Text(tr(row.statusTitle) + (row.enabled ? "" : " · " + tr("已停用")))
+                  Text(tr(row.statusTitle) + (row.enabled ? "" : " · " + tr(row.disabledTitle)))
                     .font(.caption).foregroundStyle(.secondary)
                 }
               }
@@ -1126,7 +1134,10 @@ private extension ProgressSession.ManagedSite {
     .parkSheet(isPresented: $adding) {
       VStack(alignment: .leading, spacing: 14) {
         Text(tr("外置插件源")).font(.headline)
-        TextField("https://…/index.json", text: $address).textFieldStyle(.roundedBorder)
+        TextField("https://…/index.json", text: $address)
+          .textFieldStyle(.plain).padding(.horizontal, 14).frame(minHeight: 44)
+          .parkFloatingGlass(in: Capsule())
+          .accessibilityLabel(Text(tr("外置插件源")))
           #if os(iOS)
           .keyboardType(.URL).textInputAutocapitalization(.never).disableAutocorrection(true)
           #endif
@@ -1151,7 +1162,7 @@ private extension ProgressSession.ManagedSite {
       #endif
     }
     .parkSheet(item: $review) { batch in
-      RepositoryReviewSheet(batch: batch, tr: tr) { installBatch(batch) }
+      RepositoryReviewSheet(batch: batch, checkNotice: checkNotice, tr: tr) { installBatch(batch) }
     }
     .alert(tr("卸载所选第三方站点？"), isPresented: $removing) {
       Button(tr("取消"), role: .cancel) {}
@@ -1236,6 +1247,18 @@ private extension ProgressSession.ManagedSite {
 
   private func refreshRows() async throws {
     let current = try await session.managedSites(library, reusing: rows)
+    // 检测结果本身不影响排序与更新清单。仅在开关实际改变时通知其它页面。
+    let previouslyEnabled = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.enabled) })
+    let changedSites = current.filter { row in
+      previouslyEnabled[row.id].map { $0 != row.enabled } ?? false
+    }
+    if !changedSites.isEmpty {
+      let affected = Set(changedSites.map(\.id))
+      updates.removeAll { affected.contains($0.id) }
+      if changedSites.contains(where: \.disabledByCheck) {
+        NotificationCenter.default.post(name: .parkSiteOrderChanged, object: nil)
+      }
+    }
     rows = current
     if !selected.isEmpty { selected.formIntersection(visible.map(\.id)) }
     installedKeys.formIntersection(current.map(\.id))

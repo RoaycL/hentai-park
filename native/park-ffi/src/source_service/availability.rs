@@ -141,6 +141,26 @@ impl SourceService {
         keys: Vec<String>,
         request: Arc<Request>,
     ) -> Result<Vec<String>> {
+        self.check_sites(keys, false, request)
+    }
+
+    /// 仅用于用户已选择在检测后停用不可用站点的操作。普通检测不更改启用状态。
+    pub fn check_and_disable_unavailable_sites(
+        &self,
+        keys: Vec<String>,
+        request: Arc<Request>,
+    ) -> Result<Vec<String>> {
+        self.check_sites(keys, true, request)
+    }
+}
+
+impl SourceService {
+    fn check_sites(
+        &self,
+        keys: Vec<String>,
+        disable_unavailable: bool,
+        request: Arc<Request>,
+    ) -> Result<Vec<String>> {
         let selected: HashSet<_> = keys.into_iter().collect();
         let registry = self.catalog.management(&plugins::budget(&request))?;
         let rows: Vec<_> = registry["sources"]
@@ -173,8 +193,10 @@ impl SourceService {
             let key = row["key"].as_str().ok_or(SourceFailure::Storage)?;
             checks.insert(key.to_owned(), (row.clone(), status));
         }
-        Ok(self
-            .catalog
-            .save_site_checks(&checks, &plugins::budget(&request))?)
+        Ok(self.catalog.save_site_checks(
+            &checks,
+            disable_unavailable,
+            &plugins::budget(&request),
+        )?)
     }
 }

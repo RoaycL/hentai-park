@@ -2498,6 +2498,9 @@
   "网络异常": "Error de red",
   "安装并检测": "Instalar y comprobar",
   "部分站点未通过检查": "Algunos sitios no superaron la comprobación",
+  "自动停用": "Desactivado automáticamente",
+  "自动停用不可用站点": "Desactivar automáticamente los sitios no disponibles",
+  "只停用明确不可用的站点。网络异常或需要登录时保留原状。停用后需手动启用。": "Solo se desactivan los sitios con fallos confirmados. Los errores de red y las solicitudes de inicio de sesión no los desactivan. Vuelve a activarlos manualmente.",
   "仅检测已启用站点的默认列表。检测不会更改站点的启用状态。": "Solo se comprueban las listas predeterminadas de los sitios habilitados. La comprobación no activa ni desactiva sitios.",
   "外置插件源": "Repositorios de complementos externos"
 }

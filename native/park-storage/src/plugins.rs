@@ -208,17 +208,19 @@ pub fn set_enabled(root: &Path, key: &str, enabled: bool) -> Result<()> {
         .iter_mut()
         .find(|s| s["key"] == key)
         .ok_or(Error::InvalidJournal)?;
-    if row["enabled"].as_bool().unwrap_or(true) != enabled {
+    if row["enabled"].as_bool().unwrap_or(true) != enabled || row["disabledByCheck"] == true {
+        row.as_object_mut().unwrap().remove("disabledByCheck");
         row["enabled"] = json!(enabled);
         put_json(root, "sources.json", &list)?;
     }
     Ok(())
 }
 
-/// 调用方持有登记表写锁。检测只更新状态，启用开关始终由用户控制。
+/// 只对快照仍一致且已启用的站点提交结果。用户主动选择停用时，同一次原子写入更新开关。
 pub fn save_checks(
     root: &Path,
     checks: &std::collections::HashMap<String, (Value, &'static str)>,
+    disable_unavailable: bool,
 ) -> Result<Vec<String>> {
     let mut list = registry(root)?;
     let mut applied = Vec::new();
@@ -234,6 +236,11 @@ pub fn save_checks(
         applied.push(key.to_owned());
         if row["availability"] != *status {
             row["availability"] = json!(status);
+            changed = true;
+        }
+        if disable_unavailable && *status == "unavailable" {
+            row["enabled"] = json!(false);
+            row["disabledByCheck"] = json!(true);
             changed = true;
         }
     }

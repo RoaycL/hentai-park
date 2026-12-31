@@ -307,11 +307,21 @@ impl SourceCatalog {
     pub fn save_site_checks(
         &self,
         checks: &HashMap<String, (Value, &'static str)>,
+        disable_unavailable: bool,
         call: &Invocation,
     ) -> Result<Vec<String>, Error> {
         let _lock = self.lock(true, call)?;
         call.check()?;
-        park_storage::plugins::save_checks(&self.root, checks).map_err(|_| Error::Storage)
+        let applied = park_storage::plugins::save_checks(&self.root, checks, disable_unavailable)
+            .map_err(|_| Error::Storage)?;
+        if disable_unavailable {
+            for key in &applied {
+                if checks[key].1 == "unavailable" {
+                    self.warm.invalidate(key);
+                }
+            }
+        }
+        Ok(applied)
     }
 
     pub fn edit_sites(
@@ -347,6 +357,7 @@ impl SourceCatalog {
                 _ => {
                     for row in rows.iter_mut().filter(|row| chosen(row)) {
                         row["enabled"] = json!(action == "enable");
+                        row.as_object_mut().unwrap().remove("disabledByCheck");
                     }
                 }
             }

@@ -201,6 +201,15 @@ struct NovelScrollAnchorGate {
 }
 
 #if os(iOS)
+@MainActor private final class NovelTextView: UITextView {
+  var afterLayout: ((UITextView) -> Void)?
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    afterLayout?(self)
+  }
+}
+
 extension NovelScrollingText:UIViewRepresentable {
   @MainActor final class Coordinator:NSObject,UITextViewDelegate,UIGestureRecognizerDelegate {
     var owner:NovelScrollingText
@@ -217,8 +226,8 @@ extension NovelScrollingText:UIViewRepresentable {
       guard lm.numberOfGlyphs>0 else{return}
       let point=CGPoint(x:tc.lineFragmentPadding+0.5,y:max(0,v.contentOffset.y+v.adjustedContentInset.top-v.textContainerInset.top+0.5))
       let glyph=lm.glyphIndex(for:point,in:tc)
-      let line=lm.lineFragmentUsedRect(forGlyphAt:min(glyph,lm.numberOfGlyphs-1),effectiveRange:nil)
-      let visible=lm.glyphRange(forBoundingRect:line,in:tc)
+      var visible = NSRange()
+      _ = lm.lineFragmentUsedRect(forGlyphAt:min(glyph,lm.numberOfGlyphs-1),effectiveRange:&visible)
       let char=lm.characterRange(forGlyphRange:visible,actualGlyphRange:nil).location
       let safe=Int32(clamping:min(owner.text.length,max(0,char)))
       if gate.report(safe){owner.moved(safe)}
@@ -233,7 +242,7 @@ extension NovelScrollingText:UIViewRepresentable {
       }
     }
     func scrollViewDidEndDragging(_ s:UIScrollView,willDecelerate d:Bool){if !d,let v=s as? UITextView{delivery?.cancel();userLocation(v)}}
-    func scrollViewDidEndDecelerating(_ s:UIScrollView){if let v=s as? UITextView{userLocation(v)}}
+    func scrollViewDidEndDecelerating(_ s:UIScrollView){if let v=s as? UITextView{delivery?.cancel();userLocation(v)}}
     func scrollViewDidScrollToTop(_ s:UIScrollView){if let v=s as? UITextView{userLocation(v)}}
     func gestureRecognizer(_ gestureRecognizer:UIGestureRecognizer,shouldRecognizeSimultaneouslyWith otherGestureRecognizer:UIGestureRecognizer)->Bool{true}
     @objc func tapped(_ tap:UITapGestureRecognizer){
@@ -263,14 +272,27 @@ extension NovelScrollingText:UIViewRepresentable {
       },ended:{[weak self] in self?.owner.stopAuto()})
       let changed=identity !== next.text || style != next.style
       if changed {
+        delivery?.cancel()
+        width = 0
         identity=next.text;style=next.style
         v.attributedText=NSAttributedString(string:next.text as String,attributes:next.style.attributes(next.ink))
         v.backgroundColor=UIColor(cgColor:next.paper)
       }
-      guard v.bounds.width>1 else{return}
+      // SwiftUI can supply zero or provisional bounds here. Restore after UIKit
+      // has laid out the text at its actual width, including rotation and split view.
+      if width != v.bounds.width || width == 0 || v.bounds.height <= 1 {
+        width = 0
+        v.setNeedsLayout()
+      } else {
+        seek(v)
+      }
+    }
+    func seek(_ v: UITextView) {
+      let next = owner
+      guard v.bounds.width > 1, v.bounds.height > 1, next.text.length > 0 else { return }
       let resized=width != v.bounds.width;width=v.bounds.width
-      guard gate.shouldSeek(next.anchor,reflow:changed || resized) else{return}
-      guard next.text.length>0 else{return}
+      guard gate.shouldSeek(next.anchor,reflow:resized) else{return}
+      delivery?.cancel()
       let char=min(next.text.length-1,max(0,Int(next.anchor)))
       let m=v.layoutManager,rg=m.glyphRange(forCharacterRange:NSRange(location:char,length:1),actualCharacterRange:nil)
       m.ensureLayout(forGlyphRange:rg)
@@ -282,13 +304,21 @@ extension NovelScrollingText:UIViewRepresentable {
   }
   func makeCoordinator()->Coordinator{Coordinator(self)}
   func makeUIView(context:Context)->UITextView {
-    let v=UITextView();v.isEditable=false;v.isSelectable=false;v.isScrollEnabled=true;v.delegate=context.coordinator;v.textContainerInset = .zero
+    let v=NovelTextView();v.isEditable=false;v.isSelectable=false;v.isScrollEnabled=true;v.delegate=context.coordinator;v.textContainerInset = .zero
+    v.afterLayout = { [weak coordinator = context.coordinator] view in
+      guard let coordinator, coordinator.width != view.bounds.width else { return }
+      coordinator.seek(view)
+    }
     v.textContainer.lineFragmentPadding=0
     let tap=UITapGestureRecognizer(target:context.coordinator,action:#selector(Coordinator.tapped(_:)));tap.cancelsTouchesInView=false;tap.delegate=context.coordinator;v.addGestureRecognizer(tap)
     v.accessibilityIdentifier="novel-native-scroll";return v
   }
   func updateUIView(_ v:UITextView,context:Context){context.coordinator.update(v,self)}
-  static func dismantleUIView(_ v:UITextView,coordinator:Coordinator){coordinator.stop();v.delegate=nil}
+  static func dismantleUIView(_ v:UITextView,coordinator:Coordinator){
+    (v as? NovelTextView)?.afterLayout = nil
+    coordinator.stop()
+    v.delegate=nil
+  }
 }
 #elseif os(macOS)
 extension NovelScrollingText:NSViewRepresentable {

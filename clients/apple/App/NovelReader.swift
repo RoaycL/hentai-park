@@ -42,6 +42,7 @@ private struct NovelPage {
   let ascent: CGFloat
 
   init(text: NSString, cursor: Int, box: CGSize, fontSize: CGFloat, style: NovelPreferences?, backwards: Bool = false) {
+    let cursor = min(text.length, max(0, cursor))
     let base: CTFont
     switch style?.novelFont {
     case "system": base = CTFontCreateUIFontForLanguage(.system, fontSize, nil)
@@ -873,6 +874,7 @@ enum ReaderChapters {
     view = next
     self.mode = mode
     cursor = at
+    if case .page(let position, _)? = error { error = .page(position, nil) }
   }
 
   private func switchMode(_ next: NovelTextMode) {
@@ -957,11 +959,13 @@ enum ReaderChapters {
         if result.cleanupPending { cleanupPending = true }
         if !positions.hasNext {
           sourcePosition = anchor
-          cursor = next
+          // A translation may replace the displayed text while the write is pending.
+          // Keep the exact bilingual line only when the original presentation is still active.
+          cursor = self.view === view ? next : (self.view?.displayed(offset: anchor) ?? 0)
           error = nil
         }
       } catch {
-        if !positions.hasNext { self.error = .page(position, display) }
+        if !positions.hasNext { self.error = .page(position, self.view === view ? display : nil) }
       }
     }, finished: {
       writing = false

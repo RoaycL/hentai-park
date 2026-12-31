@@ -45,7 +45,7 @@ import SwiftUI
         .allowsHitTesting(!obscured && phase == .active)
         .overlay(alignment: .bottom) {
           if keysVisible && ready && !failed && !obscured && phase == .active {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 48), spacing: 6)], spacing: 6) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 6)], spacing: 6) {
               ForEach(GameKey.allCases, id: \.self) { key in
                 GameKeyButton(label: tr(key.label)) { down in controls.press(key, down: down) }
               }
@@ -117,7 +117,11 @@ private struct GameKeyButton: View {
   let press: (Bool) -> Void
   @GestureState private var held = false
   var body: some View {
-    Text(label).frame(minWidth: 44, minHeight: 44)
+    Text(label)
+      .font(.callout.weight(.medium))
+      .lineLimit(1).minimumScaleFactor(0.4)
+      .padding(.horizontal, 3)
+      .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
       .background(held ? Color.accentColor.opacity(0.3) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
       .parkFloatingGlass(in: RoundedRectangle(cornerRadius: 12), interactive: true)
       .contentShape(Rectangle())

@@ -100,7 +100,7 @@ enum InstalledSources {
     } else {
       VStack(alignment: .leading, spacing: 0) {
         ParkSubpageHeader(title: tr("全部站点"), backLabel: tr("返回"), back: close) {
-          Button(tr("站点管理")) { managing = true }
+          Button(tr("站点管理")) { managing = true }.parkSecondaryAction()
         }
         if failed {
           Button(tr("站点加载失败，请重试")) { retry += 1 }.padding()
@@ -169,14 +169,22 @@ enum InstalledSources {
                     tr: tr, referenceDomain: domain) { self.source = nil }
     } else {
       VStack(alignment: .leading) {
-        HStack { Button(tr("返回"), action: back); Text(tr("搜索作品资料")).font(.headline) }
         HStack {
-          TextField(tr(domain == "jav" ? "搜索番号、作品名或演员" : "搜索作品名、标签或作者"), text: $input).onSubmit(submit)
-            .accessibilityIdentifier("reference-keyword")
-          Button(tr("搜索"), action: submit)
-          if !input.isEmpty {Button(tr("清空")){input=""}}
+          ParkBackButton(label: tr("返回"), action: back)
+          Text(tr("搜索作品资料")).font(.headline)
         }
+        HStack(spacing: ParkGap.s) {
+          ParkSearchCapsule(text: $input,
+            placeholder: tr(domain == "jav" ? "搜索番号、作品名或演员" : "搜索作品名、标签或作者"),
+            clearLabel: tr("清空"), accessibilityID: "reference-keyword", onSubmit: submit)
+          Button(action: submit) {
+            Label(tr("搜索"), systemImage: "arrow.forward").labelStyle(.iconOnly)
+          }
+          .buttonStyle(ParkCircleGlassButtonStyle())
+          .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }.parkGlassGroup()
         List(sites) { site in Button(site.name ?? site.key) { source = site } }
+          .listStyle(.plain)
       }.padding()
     }
   }
@@ -205,7 +213,7 @@ enum InstalledSources {
 
   var body: some View {
     List {
-      Button(tr("返回"), action: back)
+      ParkBackButton(label: tr("返回"), action: back).listRowBackground(Color.clear)
       if let reference {
         RemoteText(original: reference.title, dictionary: nil, session: session, library: library, locale: locale, page: translationPage).font(.headline)
         ReferenceCodeActions(session:session,code:reference.code,domain:domain,locale:locale,incognito:incognito,tr:tr)
@@ -1303,12 +1311,9 @@ private extension ProgressSession.ManagedSite {
 
   var body: some View {
     VStack(alignment: .leading) {
-      HStack {
-        Button(tr("返回"), action: close)
-        Text(tr("分类顺序")).font(.headline)
-        Spacer()
-        Button(tr("恢复默认顺序")) { confirm = true }
-      }.padding()
+      ParkSubpageHeader(title: tr("分类顺序"), backLabel: tr("返回"), back: close) {
+        Button(tr("恢复默认顺序")) { confirm = true }.parkSecondaryAction()
+      }
       if failed { Button(tr("重试")) { retry += 1 } }
       List(Array(rows.enumerated()), id: \.element) { index, id in
         let label = tr(appleCategoryOptions.first { $0.id == id }?.label ?? id)
@@ -2368,7 +2373,7 @@ struct DirectoryVisit {
             } label: {
               Label(tr("目录"), systemImage: "square.grid.2x2")
                 .font(.subheadline.weight(.medium)).lineLimit(1)
-            }.buttonStyle(.plain).disabled(loading || filters[scope] == nil)
+            }.parkFilterAction().disabled(loading || filters[scope] == nil)
           }
           Button {
             if filters[scope] == nil && rejectedPreset[scope] == nil && startingLink == nil {
@@ -2381,10 +2386,11 @@ struct DirectoryVisit {
               .font(.subheadline.weight(.medium))
               .foregroundStyle(.secondary)
           }
-          .buttonStyle(.plain)
+          .parkFilterAction()
           .disabled(catalog == nil || (loading && filters[scope] == nil))
         }
       }
+      .parkGlassGroup(spacing: 12)
       .padding(.horizontal)
       .padding(.top, 2)
     }
@@ -2596,9 +2602,15 @@ struct DirectoryVisit {
     .parkSheet(isPresented: $showPageJump) {
       VStack(spacing: ParkGap.page) {
         Text(tr("跳转指定页")).font(.headline)
-        TextField(tr("页码"), text: $pageInput).textFieldStyle(.roundedBorder)
+        TextField(tr("页码"), text: $pageInput)
+          .textFieldStyle(.plain).padding(.horizontal, 14).frame(minHeight: 44)
+          .parkFloatingGlass(in: Capsule())
+          .accessibilityLabel(Text(tr("页码")))
+          #if os(iOS)
+          .keyboardType(.numberPad)
+          #endif
         HStack {
-          Button(tr("取消")) { showPageJump = false }
+          Button(tr("取消")) { showPageJump = false }.parkSecondaryAction()
           Spacer()
           Button(tr("跳转")) {
             guard let target = Int(pageInput), target > 0 else { return }
@@ -2607,8 +2619,8 @@ struct DirectoryVisit {
             loading = true
             attempt += 1
           }.buttonStyle(ParkPrimaryPillButtonStyle()).disabled((Int(pageInput) ?? 0) < 1)
-        }
-      }.padding(ParkGap.page)
+        }.parkGlassGroup()
+      }.padding(ParkGap.page).parkSheetDetents()
     }
     .onChange(of: scope) { value in
       if restoredScope == value { restoredScope = nil; return }
@@ -3045,8 +3057,7 @@ struct DirectoryVisit {
           locale: locale, incognito: incognito, tr: tr, libraryPath: libraryPath, close: back)
       } else {
         VStack {
-          Button(tr("返回"), action: back)
-          Text(title).font(.headline)
+          ParkSubpageHeader(title: title, backLabel: tr("返回"), back: back)
           if failed { Button(tr("站点加载失败，请重试")) { retry += 1 } } else { ParkPageLoading() }
         }
       }
@@ -3119,9 +3130,10 @@ private struct FavoriteFolderSelection: View {
       #endif
       if failed { Text(tr("保存失败，请重试")) }
       HStack {
-        Button(tr("取消"), action: cancel)
-        Button(tr("确定")) { save(selected.sorted()) }
-      }
+        Button(tr("取消"), action: cancel).parkSecondaryAction()
+        Spacer()
+        Button(tr("确定")) { save(selected.sorted()) }.parkProminentAction()
+      }.parkGlassGroup()
     }.padding().disabled(saving).interactiveDismissDisabled(saving)
   }
 }
@@ -3824,9 +3836,11 @@ private enum DetailDestination: Hashable, Identifiable {
         VStack(alignment: .leading, spacing: 12) {
           Text(tr("书库中已有相似作品")).font(.headline)
           Text("「\(title)」（\(source)）")
-          Button(tr("打开已有")) { destination = .existing(source: source, id: id, title: title) }
-          Button(tr("仍然收藏")) { changeFavorite(to: true, checkSimilar: false) }
-          Button(tr("取消")) { destination = nil }
+          ParkAdaptiveToolbar { _ in
+            Button(tr("打开已有")) { destination = .existing(source: source, id: id, title: title) }.parkSecondaryAction()
+            Button(tr("仍然收藏")) { changeFavorite(to: true, checkSimilar: false) }.parkSecondaryAction()
+            Button(tr("取消")) { destination = nil }.parkSecondaryAction()
+          }
           if saveFailed { Text(tr("保存失败，请重试")) }
         }.padding().disabled(saving)
       case .existing(let source, let id, let title):
@@ -3973,12 +3987,12 @@ private enum DetailDestination: Hashable, Identifiable {
         if localText != nil { Text(tr("词库译文")).font(.caption) }
         if let text = localText ?? result {
           Text(text).textSelection(.enabled)
-          Button(tr("复制译文")) { copy(text) }
+          Button(tr("复制译文")) { copy(text) }.parkSecondaryAction()
         } else if failed {
           Text(tr("翻译失败，请重试"))
           Button(tr("重试")) { attempt += 1 }
         } else { ProgressView() }
-        Button(tr("关闭")) { translating = false }.keyboardShortcut(.cancelAction)
+        Button(tr("关闭")) { translating = false }.keyboardShortcut(.cancelAction).parkSecondaryAction()
       }.padding().task(id: attempt) {
         guard localText == nil else { return }
         failed = false
@@ -4136,7 +4150,7 @@ private enum DetailDestination: Hashable, Identifiable {
           author: authorLabel ?? url.lastPathComponent, locale: locale, incognito: incognito, tr: tr, close: close)
       default:
         VStack {
-          Button(tr("返回"), action: close)
+          ParkBackButton(label: tr("返回"), action: close)
           if let problem {
             Text(tr(problem))
             Button(tr("重试")) { attempt += 1 }
@@ -4272,11 +4286,11 @@ private struct AuthorPlayRequest: Identifiable {
           } else if readFailed {
             Button(tr("重试")) { attempt += 1 }
           } else if loaded {
-            HStack {
+            ParkAdaptiveToolbar { _ in
               if let previous {
-                Button(tr("继续播放")) { resume(previous) }
-                Button(tr("更新列表")) { collect(playWhenReady: false) }.disabled(incognito)
-              } else { Button(tr("播放全部")) { collect(playWhenReady: true) } }
+                Button(tr("继续播放")) { resume(previous) }.parkProminentAction()
+                Button(tr("更新列表")) { collect(playWhenReady: false) }.parkSecondaryAction().disabled(incognito)
+              } else { Button(tr("播放全部")) { collect(playWhenReady: true) }.parkProminentAction() }
             }
           }
           if let failure {
@@ -4360,7 +4374,7 @@ private struct AuthorPlayRequest: Identifiable {
                     playlistItems: list.items, choosePlaylistItem: choose).id(key)
       } else {
         VStack {
-          Button(tr("返回"), action: close)
+          ParkBackButton(label: tr("返回"), action: close)
           if let error { Text(tr(error)); Button(tr("重试")) { retry += 1 } }
           else { ParkPageLoading() }
         }
@@ -4618,7 +4632,7 @@ private struct AuthorPlayRequest: Identifiable {
     }.siteConfirmation(prompt, tr: tr)
     .parkSheet(item: $selectedReply) { row in
       VStack(alignment: .leading) {
-        Button(tr("返回")) { selectedReply = nil }
+        ParkBackButton(label: tr("返回")) { selectedReply = nil }
         ScrollView {
           DetailEntriesPanel(session: session, library: library, site: site, work: work, kind: .comments,
             locale: locale, incognito: incognito, tr: tr, select: select, parent: row, translationPage: translationPage)

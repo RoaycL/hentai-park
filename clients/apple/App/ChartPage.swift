@@ -157,10 +157,8 @@ private func chartCategoryLabel(_ id: String, tr: (String) -> String) -> String 
       .padding(.horizontal, ParkGap.l)
       .padding(.vertical, 10)
       .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-      .background(
-        RoundedRectangle(cornerRadius: ParkRadii.medium, style: .continuous)
-          .fill(scheme == .dark ? ParkPalette.surfaceHighest(.dark) : ParkPalette.surfaceHigh(.light))
-      )
+      .parkControlSurface(in: RoundedRectangle(cornerRadius: ParkRadii.medium, style: .continuous),
+                          fallback: scheme == .dark ? ParkPalette.surfaceHighest(.dark) : ParkPalette.surfaceHigh(.light))
       .contentShape(RoundedRectangle(cornerRadius: ParkRadii.medium, style: .continuous))
     }
     .buttonStyle(.plain)
@@ -563,6 +561,7 @@ private func chartCategoryLabel(_ id: String, tr: (String) -> String) -> String 
           .padding(.vertical, ParkGap.xs)
       }
     }
+    .parkGlassGroup(spacing: ParkGap.s)
     .padding(.horizontal, ParkGap.page)
     .padding(.top, ParkGap.s)
     .padding(.bottom, ParkGap.xs)
@@ -1362,19 +1361,18 @@ struct SiteResultFilters: Equatable {
           Button(tr("重置")) { clearRestoredDirectory() }
         }
       }
-      HStack {
+      ParkAdaptiveToolbar { _ in
         if directory == nil {
-          Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+          Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction).parkSecondaryAction()
           Button(tr("重置")) {
             clearSite()
             clearLocal()
             if remember != nil { remember = false }
-          }
-          Spacer()
-          Button(tr("应用")) { commit() }.disabled(!canApply)
+          }.parkSecondaryAction()
+          Button(tr("应用")) { commit() }.parkProminentAction().disabled(!canApply)
         } else if let directory, directory.type == "multi" {
-          Button(tr("清除本组")) { change(directory, .list([])) }.disabled(selected(directory).isEmpty)
-          Spacer()
+          Button(tr("清除本组")) { change(directory, .list([])) }
+            .parkSecondaryAction().disabled(selected(directory).isEmpty)
           let count = selected(directory).count
           Button(tr("查看结果") + " · " + (count == 0 ? tr("全部") : String(count))) { commit() }
             .buttonStyle(ParkPrimaryPillButtonStyle()).disabled(!canApply)
@@ -1387,7 +1385,8 @@ struct SiteResultFilters: Equatable {
         HStack {
           Text(localize(option.label ?? option.key)).font(.headline)
           Spacer()
-          Button(tr(option.type == "multi" ? "完成" : "取消")) { choiceLookup = nil }.keyboardShortcut(.cancelAction)
+          Button(tr(option.type == "multi" ? "完成" : "取消")) { choiceLookup = nil }
+            .keyboardShortcut(.cancelAction).parkSecondaryAction()
         }
         if option.type == "multi" {
           HStack {

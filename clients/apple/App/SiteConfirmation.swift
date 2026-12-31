@@ -367,10 +367,13 @@ extension View {
   }
 
   var body: some View {
+    let url = URL(string: window.address)
+    let host = url?.host
+    let canProceed = host != nil && !expired && issue != .expired
     VStack(spacing: 12) {
-      if let url = URL(string: window.address), let host = url.host {
+      if let url, let host {
         Text(host).font(.headline).textSelection(.enabled)
-        if expired || issue == .expired {
+        if !canProceed {
           Text(tr(VerificationState.expired.message))
         } else if opened {
           IsolatedSitePage(policy: .verification(url), verification: window, ready: $ready, failed: $failed)
@@ -387,22 +390,26 @@ extension View {
           } else if let issue {
             Text(tr(issue.message))
           }
-          ParkFlowLayout {
+        }
+      } else {
+        Text(tr("验证请求已失效。请返回原页面重试。"))
+      }
+      ParkAdaptiveToolbar { _ in
+        Button(tr("取消"), action: cancel).parkSecondaryAction().keyboardShortcut(.cancelAction)
+        if canProceed {
+          if opened {
             if failed || issue == .commitFailed || issue == .pending {
-              Button(tr("重新加载验证页"), action: retry).disabled(committing)
+              Button(tr("重新加载验证页"), action: retry).parkSecondaryAction().disabled(committing)
             }
             if !failed {
               Button(tr(window.expectsReplay ? "重新读取原内容" : "完成"), action: confirm)
                 .parkProminentAction().disabled(!ready || committing)
             }
+          } else {
+            Button(tr("打开原站")) { opened = true }.parkProminentAction()
           }
-        } else {
-          Button(tr("打开原站")) { opened = true }
         }
-      } else {
-        Text(tr("验证请求已失效。请返回原页面重试。"))
       }
-      Button(tr("取消"), action: cancel).keyboardShortcut(.cancelAction)
     }.padding()
     #if os(macOS)
     .frame(minWidth: 340, idealWidth: 520, minHeight: 320, idealHeight: 580)

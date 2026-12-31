@@ -38,17 +38,14 @@ import SwiftUI
 
   var body: some View {
     VStack(alignment: .leading) {
-      HStack {
-        Button(tr("返回")) {
-          if signingIn { signingIn = false; values = [:] }
-          else if editing != nil { editing = nil; draft = "" }
-          else { dismiss() }
-        }
-        Text(settings?.name ?? site.name ?? site.key).font(.headline)
-      }.padding(.horizontal)
+      ParkSubpageHeader(title: settings?.name ?? site.name ?? site.key, backLabel: tr("返回"), back: {
+        if signingIn { signingIn = false; values = [:] }
+        else if editing != nil { editing = nil; draft = "" }
+        else { dismiss() }
+      })
       if let error {
         Text(tr(error)).padding(.horizontal)
-        if settings == nil { Button(tr("重试")) { attempt += 1 }.padding(.horizontal) }
+        if settings == nil { Button(tr("重试")) { attempt += 1 }.parkSecondaryAction().padding(.horizontal) }
       }
       if let settings {
         if signingIn, let form = settings.login { login(form, settings) }

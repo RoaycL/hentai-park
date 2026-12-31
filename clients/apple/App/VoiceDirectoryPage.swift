@@ -86,7 +86,7 @@ struct VoiceTimelineGeometry {
     let node=rows.first{$0.id==subtitle} ?? rows.first
     let request=CueRequest(track:currentSection?.id ?? "",node:node?.id ?? "",retry:retry)
     VStack(alignment:.leading) {
-      HStack {Button(tr("返回"),action:close);Spacer();Text(tr("当前曲目")).font(.headline)}
+      HStack { ParkBackButton(label: tr("返回"), action: close); Text(tr("当前曲目")).font(.headline) }
       Toggle(tr("合并曲目时间轴与字幕"),isOn:$state.joined)
         .onChange(of:state.joined){_ in selected=current;subtitle="";drag=nil}
       if let span {
@@ -180,7 +180,7 @@ struct VoiceWorkInformation {
   var body:some View {
     let info=visible
     VStack(alignment:.leading) {
-      HStack {Text(tr("作品详情")).font(.headline);Spacer();Button(tr("返回"),action:close)}
+      HStack { ParkBackButton(label: tr("返回"), action: close); Text(tr("作品详情")).font(.headline) }
       ScrollView {
         VStack(alignment:.leading,spacing:10) {
           Text(verbatim:info.title).font(.title2)
@@ -441,15 +441,18 @@ enum VoiceScriptPage {
   @State private var failed=false
   var body:some View {
     VStack(alignment:.leading,spacing:12){
-      HStack{Button(tr("返回"),action:close);Text(node.name).font(.headline).lineLimit(2)}
+      HStack { ParkBackButton(label: tr("返回"), action: close); Text(node.name).font(.headline).lineLimit(2) }
       if let image{
         ParkImageViewer(image: image, title: node.name, tr: tr).id(node.id)
       } else if let text{
         let original=text as NSString
         let range=VoiceScriptPage.range(original,at:offsets.last ?? 0)
         ScrollView{Text(verbatim:original.substring(with:range)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)}.id(range.location)
-        HStack{Button(tr("上一页")){_ = offsets.popLast()}.disabled(offsets.count<2);Spacer()
-          Button(tr("下一页")){offsets.append(NSMaxRange(range))}.disabled(NSMaxRange(range)>=original.length)}
+        HStack {
+          Button(tr("上一页")) { _ = offsets.popLast() }.disabled(offsets.count < 2)
+          Spacer()
+          Button(tr("下一页")) { offsets.append(NSMaxRange(range)) }.disabled(NSMaxRange(range) >= original.length)
+        }.parkSecondaryAction().parkGlassGroup()
       } else if failed{
         Text(tr("加载失败"));Button(tr("重试")){retry+=1}
       } else{ParkPageLoading()}
@@ -491,8 +494,7 @@ enum VoiceScriptPage {
 
   var body: some View {
     VStack(alignment: .leading) {
-      Button(tr("返回"), action: dismiss).padding(.horizontal)
-      Text(node.name).font(.headline).padding(.horizontal)
+      ParkSubpageHeader(title: node.name, backLabel: tr("返回"), back: dismiss)
       if let cues {
         List(cues.indices, id: \.self) { index in
           let cue = cues[index]
@@ -539,8 +541,8 @@ enum VoiceScriptPage {
             self.selected = track
           }).id(current)
       } else if failed {
-        Button(tr("返回"), action: back)
-        Button(tr("重试")) { attempt += 1 }
+        ParkBackButton(label: tr("返回"), action: back)
+        Button(tr("重试")) { attempt += 1 }.parkSecondaryAction()
       } else { ParkPageLoading() }
     }.task(id: attempt) {
       guard folder == nil else { return }

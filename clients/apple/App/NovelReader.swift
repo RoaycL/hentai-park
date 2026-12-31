@@ -242,9 +242,9 @@ enum ReaderChapters {
       HStack {
         Text(tr("章节目录")).font(.headline)
         Spacer()
-        Button(tr("取消"), action: cancel).keyboardShortcut(.cancelAction)
+        Button(tr("取消"), action: cancel).keyboardShortcut(.cancelAction).parkSecondaryAction()
       }
-      TextField(tr("搜索章节"), text: $query).textFieldStyle(.roundedBorder)
+      ParkSearchCapsule(text: $query, placeholder: tr("搜索章节"), clearLabel: tr("清空")) {}
       Toggle(tr("倒序"), isOn: $descending)
       if matches.isEmpty {
         Text(tr("没有结果")).foregroundStyle(.secondary)
@@ -263,6 +263,7 @@ enum ReaderChapters {
             .accessibilityAddTraits(chapter.id == current ? [.isSelected] : [])
             .id(chapter.id)
           }
+          .listStyle(.plain)
           .onAppear { proxy.scrollTo(current, anchor: .center) }
           .onChange(of: descending) { _ in proxy.scrollTo(current, anchor: .center) }
           .onChange(of: query) { text in
@@ -727,14 +728,14 @@ enum ReaderChapters {
       }
       Slider(value:$percent,in:0...100,step:1).accessibilityLabel(tr("阅读进度"))
       HStack {
-        Button(tr("取消"),role:.cancel){seeking=false}
+        Button(tr("取消"), role: .cancel) { seeking = false }.parkSecondaryAction()
         Spacer()
         Button(tr("跳转")){
           guard let document else{return}
           seeking=false
           jump(NovelRatioAnchor.offset(percent:percent,original:document.text as NSString))
-        }.disabled(document==nil || busy)
-      }
+        }.parkProminentAction().disabled(document == nil || busy)
+      }.parkGlassGroup()
     }.padding()
   }
   private var directorySheet: some View {
@@ -744,7 +745,7 @@ enum ReaderChapters {
   @ViewBuilder private var searchSheet: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(tr("本章搜索")).font(.headline)
-      TextField(tr("搜索正文"), text: $query).textFieldStyle(.roundedBorder)
+      ParkSearchCapsule(text: $query, placeholder: tr("搜索正文"), clearLabel: tr("清空")) {}
       let matches = ChapterMatch.find(query, in: text)
       if !query.isEmpty && matches.isEmpty { Text(tr("没有结果")).foregroundStyle(.secondary) }
       List(matches) { hit in
@@ -754,8 +755,9 @@ enum ReaderChapters {
           jump(view?.source(offset: offset) ?? offset, display: offset)
         }
       }
+      .listStyle(.plain)
       Button(tr("取消")) { searchingChapter = false }
-        .keyboardShortcut(.cancelAction)
+        .keyboardShortcut(.cancelAction).parkSecondaryAction()
     }.padding()
     #if os(macOS)
       .frame(minWidth: 480, minHeight: 320)
@@ -1077,7 +1079,7 @@ enum ReaderChapters {
           }.buttonStyle(.borderless)
         }
         if message != nil { Button(tr("重试")) { Task { await refresh() } } }
-        Button(tr("返回"), action: close).keyboardShortcut(.cancelAction)
+        Button(tr("返回"), action: close).keyboardShortcut(.cancelAction).parkSecondaryAction()
       } else {
         if panel == .selection {
           NoteTextSelection(text: page, range: $selection).frame(minHeight: 100)
@@ -1091,9 +1093,10 @@ enum ReaderChapters {
           Button(tr("取消")) {
             if editing != nil { editing = nil; draft = ""; message = nil; Task { await refresh() } }
             else { close() }
-          }.keyboardShortcut(.cancelAction)
-          Button(tr("保存")) { Task { await save() } }.disabled(editing == nil && sourceRange == nil)
-        }
+          }.keyboardShortcut(.cancelAction).parkSecondaryAction()
+          Button(tr("保存")) { Task { await save() } }.parkProminentAction()
+            .disabled(editing == nil && sourceRange == nil)
+        }.parkGlassGroup()
       }
     }.padding().disabled(busy)
     .task { if panel == .list { await refresh() } }

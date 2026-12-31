@@ -450,26 +450,31 @@ struct DownloadRemoval {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 8) {
-        if selection.selecting {
-          Text(tr("已选 {count}").replacingOccurrences(of: "{count}", with: String(selectedWorks.count)))
-            .font(.headline).monospacedDigit()
-        } else { Text(tr("下载")).font(.title2.bold()) }
-        Spacer()
-        if busy { ProgressView() }
+      Group {
         if selection.selecting {
           let ids = Set(selectable.map(\.libraryID))
           let complete = !ids.isEmpty && ids.isSubset(of: selection.selected)
-          Button(tr(complete ? "取消全选" : "全选")) {
-            selection.selected = complete ? [] : ids
-          }.disabled(ids.isEmpty)
-          Button(tr("取消")) { selection.finish(); failed = false }
-            .keyboardShortcut(.cancelAction).buttonStyle(ParkGlassPillButtonStyle())
+          let count = String(selectedWorks.count)
+          ParkAdaptiveToolbar { _ in
+            Text(tr("已选 {count}").replacingOccurrences(of: "{count}", with: count))
+              .font(.headline).monospacedDigit()
+            if busy { ProgressView() }
+            Button(tr(complete ? "取消全选" : "全选")) {
+              selection.selected = complete ? [] : ids
+            }.parkSecondaryAction().disabled(ids.isEmpty)
+            Button(tr("取消")) { selection.finish(); failed = false }
+              .keyboardShortcut(.cancelAction).buttonStyle(ParkGlassPillButtonStyle())
+          }
         } else {
-          if needsTools { modeButton() }
-          actions
+          HStack(spacing: 8) {
+            Text(tr("下载")).font(.title2.bold())
+            Spacer()
+            if busy { ProgressView() }
+            if needsTools { modeButton() }
+            actions
+          }.parkGlassGroup()
         }
-      }.parkGlassGroup().padding(.horizontal, 16).disabled(busy)
+      }.padding(.horizontal, 16).disabled(busy)
       Group {
         if selection.selecting {
           ParkFlowLayout {
@@ -478,7 +483,7 @@ struct DownloadRemoval {
             Button(tr("删除下载") + " · " + String(selectedWorks.count), role: .destructive) {
               targets = selectedWorks
               confirming = !targets.isEmpty
-            }.disabled(selectedWorks.isEmpty)
+            }.parkSecondaryAction().disabled(selectedWorks.isEmpty)
           }
         } else if needsTools { filters }
       }.parkGlassGroup().padding(.horizontal, 16).padding(.vertical, 3).disabled(busy)
@@ -735,7 +740,7 @@ struct DownloadRemoval {
       } else if failed {
         Text(tr("无法读取文件，请重试")); Button(tr("重试")) { attempt += 1 }
       } else { ProgressView() }
-      Button(tr("完成")) { dismiss() }.keyboardShortcut(.cancelAction)
+      Button(tr("完成")) { dismiss() }.parkSecondaryAction().keyboardShortcut(.cancelAction)
     }
     .padding()
     #if os(macOS)
@@ -791,7 +796,7 @@ struct DownloadRemoval {
         Text(tr("加载失败"))
         Button(tr("重试")) { attempt += 1 }
       } else { ProgressView() }
-      Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+      Button(tr("取消")) { dismiss() }.parkSecondaryAction().keyboardShortcut(.cancelAction)
     }
     .padding().disabled(saving).interactiveDismissDisabled(saving)
     #if os(macOS)
@@ -834,11 +839,11 @@ struct DownloadRemoval {
         }))
       }
       if failed { Text(tr("删除失败，请重试")) }
-      HStack {
+      HStack(spacing: 8) {
         Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
         Spacer()
         Button(tr("删除下载"), role: .destructive) { confirming = true }.disabled(selected.isEmpty)
-      }
+      }.parkSecondaryAction().parkGlassGroup()
     }
     #if os(macOS)
     .frame(minWidth: 320, minHeight: 260)
@@ -908,8 +913,8 @@ struct DownloadRemoval {
         Text(tr("操作失败，请重试"))
         if groups == nil { Button(tr("重试")) { reload += 1 } }
       }
-      HStack {
-        Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+      ParkAdaptiveToolbar { _ in
+        Button(tr("取消")) { dismiss() }.parkSecondaryAction().keyboardShortcut(.cancelAction)
         Button(tr("确定")) {
           guard let groups, !saving else { return }
           let original = Set(groups.filter(\.selected).map(\.id))
@@ -925,7 +930,7 @@ struct DownloadRemoval {
             }
             catch { failed = true }
           }
-        }.keyboardShortcut(.defaultAction).disabled(groups?.isEmpty != false)
+        }.parkProminentAction().keyboardShortcut(.defaultAction).disabled(groups?.isEmpty != false)
       }
     }
     .padding().disabled(saving).interactiveDismissDisabled(saving)
@@ -997,7 +1002,7 @@ struct DownloadRemoval {
         Text(tr("操作失败，请重试"))
         Button(tr("重试")) { reload += 1 }
       }
-      Button(tr("完成")) { dismiss() }.disabled(saving)
+      Button(tr("完成")) { dismiss() }.parkSecondaryAction().disabled(saving)
     }
     .padding()
     .interactiveDismissDisabled(saving)
@@ -1105,9 +1110,9 @@ struct DownloadRemoval {
           }
         }
         Text(tr("超过页数或单个文件过大时自动分成多个文件；导出在后台进行。"))
-        HStack {
-          Button(tr("取消"), role: .cancel) { choosing = false }
-          Button(tr("导出")) { choosing = false; jobs.start(work, pdfPages: limit) }
+        ParkAdaptiveToolbar { _ in
+          Button(tr("取消"), role: .cancel) { choosing = false }.parkSecondaryAction()
+          Button(tr("导出")) { choosing = false; jobs.start(work, pdfPages: limit) }.parkProminentAction()
         }
       }.padding()
     }
@@ -1134,7 +1139,11 @@ struct DownloadRemoval {
   var body: some View {
     let names = Dictionary(grouping: files, by: \.lastPathComponent)
     VStack(alignment: .leading) {
-      HStack { Text(tr("导出文件")).font(.headline); Spacer(); Button(tr("完成")) { dismiss() } }.padding()
+      HStack {
+        Text(tr("导出文件")).font(.headline)
+        Spacer()
+        Button(tr("完成")) { dismiss() }.parkSecondaryAction()
+      }.padding()
       List {
         if !jobs.jobs.isEmpty {
           Section(header: Text(tr("导出任务"))) {
@@ -1357,18 +1366,15 @@ private struct FolderReference: Codable, Identifiable, Sendable {
 
   var body: some View {
     VStack(spacing: 12) {
-      HStack {
-        Button(tr("返回")) {
-          failed = false
-          if let selected, book != nil { load(selected, book: nil) }
-          else if selected != nil { selected = nil; names = [] }
-          else { dismiss() }
-        }
-        Spacer()
-        Text(book ?? tr("只读文件夹")).font(.headline).lineLimit(1)
-        Spacer()
-        if let selected { Button(tr("刷新")) { load(selected, book: book) } }
+      ParkSubpageHeader(title: book ?? tr("只读文件夹"), backLabel: tr("返回"), back: {
+        failed = false
+        if let selected, book != nil { load(selected, book: nil) }
+        else if selected != nil { selected = nil; names = [] }
+        else { dismiss() }
+      }) {
+        if let selected { Button(tr("刷新")) { load(selected, book: book) }.parkSecondaryAction() }
       }
+      .padding(.horizontal, -16)
       if busy { ProgressView() }
       if unreadable || !invalidRows.isEmpty { Text(tr("部分文件夹记录无法读取，已保留原记录。")) }
       if failed { Text(tr("请重新选择文件夹以授予读取权限")) }
@@ -1378,15 +1384,15 @@ private struct FolderReference: Codable, Identifiable, Sendable {
           List(names, id: \.self) { name in Button(name) { load(selected, book: name) } }
         } else if !names.isEmpty {
           if let pixels { Image(decorative: pixels, scale: 1).resizable().scaledToFit().accessibilityLabel(names[index]) }
-          HStack {
-            Button(tr("上一页")) { load(selected, book: book, at: index - 1) }.disabled(index == 0)
+          ParkAdaptiveToolbar { _ in
+            Button(tr("上一页")) { load(selected, book: book, at: index - 1) }.parkSecondaryAction().disabled(index == 0)
             Text("\(index+1) / \(names.count)").monospacedDigit()
-            Button(tr("下一页")) { load(selected, book: book, at: index + 1) }.disabled(index + 1 >= names.count)
+            Button(tr("下一页")) { load(selected, book: book, at: index + 1) }.parkSecondaryAction().disabled(index + 1 >= names.count)
           }
         }
       } else {
         Text(tr("选择漫画所在的父文件夹，每个子文件夹为一本漫画。")).font(.callout)
-        Button(tr("添加文件夹")) { picking = true }.disabled(unreadable)
+        Button(tr("添加文件夹")) { picking = true }.parkSecondaryAction().disabled(unreadable)
         List(roots) { root in
           HStack {
             Button(root.name) { load(root.id, book: nil) }

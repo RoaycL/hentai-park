@@ -95,7 +95,7 @@ private struct TurnTarget:Identifiable{
                     Label(tr("复制未保存的回复"), systemImage: "doc.on.doc")
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .buttonStyle(.bordered)
+                .parkSecondaryAction().buttonStyle(.bordered)
                 if let copyFeedback { Text(tr(copyFeedback)).font(.callout) }
             }
             Button(role: .destructive) {
@@ -103,9 +103,10 @@ private struct TurnTarget:Identifiable{
             } label: {
                 Text(tr("放弃更改")).frame(maxWidth: .infinity, minHeight: 44)
             }
+            .parkSecondaryAction()
             Divider()
             Text(preview).textSelection(.enabled)
-        }
+        }.parkGlassGroup(spacing: 12)
     }
 
     var body: some View {
@@ -129,10 +130,20 @@ private struct TurnTarget:Identifiable{
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if saving { ProgressView(tr("正在保存…")) }
-                else if job != nil { HStack { ProgressView(); Button(tr("停止生成")) { job?.cancel() } } }
+                else if job != nil {
+                    HStack {
+                        ProgressView()
+                        Button(tr("停止生成")) { job?.cancel() }.parkSecondaryAction()
+                    }
+                }
                 else {
-                    if !complete { Button(tr(action)) { generate() }.disabled(endpoint.isEmpty || model.isEmpty) }
-                    Button(tr("返回")) { dismiss() }
+                    ParkAdaptiveToolbar { _ in
+                        ParkBackButton(label: tr("返回")) { dismiss() }
+                        if !complete {
+                            Button(tr(action)) { generate() }
+                                .parkProminentAction().disabled(endpoint.isEmpty || model.isEmpty)
+                        }
+                    }
                 }
             }
         }.padding().interactiveDismissDisabled(job != nil || pending != nil)
@@ -265,21 +276,23 @@ private struct SummaryTarget:Identifiable {let id=UUID(),handle:LocalTavernSessi
                     } else if job != nil {
                         HStack {
                             ProgressView()
-                            Button(tr("停止生成")) { job?.cancel() }
+                            Button(tr("停止生成")) { job?.cancel() }.parkSecondaryAction()
                         }
                     } else {
-                        if preview != nil {
-                            Button(tr("应用")) { save() }
-                                .parkProminentAction()
-                                .disabled(!hasDraft)
+                        ParkAdaptiveToolbar { _ in
+                            if preview != nil {
+                                Button(tr("应用")) { save() }
+                                    .parkProminentAction()
+                                    .disabled(!hasDraft)
+                            }
+                            Button(tr(preview == nil ? "生成草稿" : "重新生成")) { requestAction(regenerate: true) }
+                                .parkSecondaryAction().buttonStyle(.bordered)
+                                .disabled(endpoint.isEmpty || target.snapshot.summaryInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
-                        Button(tr(preview == nil ? "生成草稿" : "重新生成")) { requestAction(regenerate: true) }
-                            .buttonStyle(.bordered)
-                            .disabled(endpoint.isEmpty || target.snapshot.summaryInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button(tr("返回")) { requestAction(regenerate: false) }.disabled(job != nil)
+            ParkBackButton(label: tr("返回")) { requestAction(regenerate: false) }.disabled(job != nil)
         }
         .padding()
         .interactiveDismissDisabled(job != nil || hasDraft)
@@ -398,9 +411,9 @@ private struct ConversationBounds: PreferenceKey {
             if edit { TextEditor(text:$editedMessage).frame(minHeight:100) }
             else { Text(tr(detail));Text(target.original.messages[target.index].content).lineLimit(3) }
             if messageError { Text(tr("保存失败，请重试")).foregroundColor(.red) }
-            HStack {
-                Button(tr("取消")) { messageTarget=nil }
-                Button(tr(actionTitle)) {
+            ParkAdaptiveToolbar { _ in
+                Button(tr("取消")) { messageTarget=nil }.parkSecondaryAction()
+                let confirm = Button(tr(actionTitle), role: edit ? nil : .destructive) {
                     guard let handle=selected,!busy else {return}
                     let action=edit ? TavernMessageChange.edit(editedMessage) : target.action
                     busy=true
@@ -413,6 +426,8 @@ private struct ConversationBounds: PreferenceKey {
                         } catch { if !Task.isCancelled {messageError=true} }
                     }
                 }.disabled(edit && editedMessage.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                if edit { confirm.parkProminentAction() }
+                else { confirm.parkSecondaryAction() }
             }
         }.padding().disabled(busy).interactiveDismissDisabled(busy)
     }
@@ -479,24 +494,24 @@ private struct ConversationBounds: PreferenceKey {
     }
     var body: some View {
         VStack(alignment: .leading) {
-            HStack {
-                Button(tr("返回")) {
-                    if selected == nil { close() }
-                    else { perform { try await save();if initialSessionID != nil{close();return};try await reload();selected=nil;doc=nil } }
+            ParkSubpageHeader(title: tr("会话"), backLabel: tr("返回"), back: {
+                if selected == nil { close() }
+                else { perform { try await save();if initialSessionID != nil{close();return};try await reload();selected=nil;doc=nil } }
+            }) {
+                if selected != nil {
+                    Button(tr("保存")) { perform { try await save() } }.parkProminentAction().disabled(!dirty)
                 }
-                Spacer()
-                if selected != nil { Button(tr("保存")) { perform { try await save() } }.disabled(!dirty) }
                 else {
                     if !incognito {
                         Button(tr("导入")) { perform {
                             let token=try await session.authorPlaylistPermission()
                             guard try await session.permitsAuthorPlaylistWrite(token) else { throw CocoaError(.userCancelled) }
                             importPermission=token;importing=true
-                        } }
+                        } }.parkSecondaryAction()
                     }
-                    Button(tr("刷新")) { perform { try await reload() } }
+                    Button(tr("刷新")) { perform { try await reload() } }.parkSecondaryAction()
                 }
-            }.padding(.horizontal)
+            }
             if let failure { Text(tr(failure)).foregroundColor(.red).accessibilityIdentifier("tavern-session-error") }
             if let model=doc, let handle=selected {
                 ScrollViewReader { proxy in
@@ -506,7 +521,7 @@ private struct ConversationBounds: PreferenceKey {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
                             proxy.scrollTo(last, anchor: .bottom)
                         }
-                    }
+                    }.parkSecondaryAction()
                 }
                 List {
                     Section(header: Text(model.title)) {

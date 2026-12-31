@@ -22,21 +22,21 @@ private struct TavernTarget: Identifiable {
 
     var body: some View {
         VStack(alignment: .leading) {
-            HStack {
-                Button(tr("返回"), action: back)
-                Spacer()
-                Button(tr("会话")) { sessions = true }.accessibilityIdentifier("tavern-sessions")
-                Button(tr("AI 服务设置")) {serviceSettings=true}.accessibilityIdentifier("tavern-service-settings")
+            ParkSubpageHeader(title: tr("角色卡与世界书"), backLabel: tr("返回"), back: back) {
+                Button(tr("会话")) { sessions = true }
+                    .parkSecondaryAction().accessibilityIdentifier("tavern-sessions")
+                Button(tr("AI 服务设置")) { serviceSettings = true }
+                    .parkSecondaryAction().accessibilityIdentifier("tavern-service-settings")
                 Menu(tr("新建")) {
                     ForEach(["character", "lorebook"], id: \.self) { kind in
                         Button(tr(kind == "character" ? "角色卡" : "世界书")) {
                             target = TavernTarget(uid: nil, kind: kind)
                         }
                     }
-                }
-            }.padding(.horizontal)
+                }.parkProminentAction()
+            }
             if failed {
-                Button(tr("重试")) { revision += 1 }.padding()
+                Button(tr("重试")) { revision += 1 }.parkSecondaryAction().padding()
             } else if let entries {
                 List {
                     ForEach(["character", "lorebook"], id: \.self) { kind in
@@ -155,7 +155,10 @@ private struct TavernTarget: Identifiable {
             if let draft {
                 TavernEditorForm(draft: draft, tr: tr, close: close, reload: { self.draft = nil; revision += 1 })
             } else if failed {
-                VStack { Button(tr("重试")) { revision += 1 }; Button(tr("返回"), action: close) }
+                ParkAdaptiveToolbar { _ in
+                    ParkBackButton(label: tr("返回"), action: close)
+                    Button(tr("重试")) { revision += 1 }.parkSecondaryAction()
+                }
             } else { ParkPageLoading() }
         }
         #if os(macOS)
@@ -341,7 +344,7 @@ private struct TavernTarget: Identifiable {
                         }
                     }
                 }
-                Button(tr("返回")) { versions = nil }
+                ParkBackButton(label: tr("返回")) { versions = nil }
             }.padding()
             #if os(macOS)
             .frame(minWidth: 480, minHeight: 260)

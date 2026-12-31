@@ -106,15 +106,19 @@ enum RuntimeExportFeedback {
 
     var body: some View {
         VStack(alignment: .leading) {
-            HStack { Text(tr("运行日志")).font(.headline); Spacer(); Button(tr("关闭")) { dismiss() } }
+            HStack {
+                Text(tr("运行日志")).font(.headline)
+                Spacer()
+                Button(tr("关闭")) { dismiss() }.parkSecondaryAction()
+            }
             if let feedback {
                 Text(tr(feedback)).foregroundColor(feedback == "已导出" ? .primary : .red)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    ParkFlowLayout {
-                        Button(tr("刷新")) { Task { await reload() } }
-                        if let report { Button(tr("导出诊断日志")) { export(report) } }
+                    ParkAdaptiveToolbar { _ in
+                        Button(tr("刷新")) { Task { await reload() } }.parkSecondaryAction()
+                        if let report { Button(tr("导出诊断日志")) { export(report) }.parkSecondaryAction() }
                     }
                     if busy { ProgressView().accessibilityLabel(Text(tr("加载中"))) }
                     if let report {

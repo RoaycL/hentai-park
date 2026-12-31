@@ -38,12 +38,11 @@ import SwiftUI
         }
       } else {
         VStack(alignment: .leading) {
-          HStack {
-            Button(tr("返回"), action: back)
-            Text(tr("书库更新")).font(.headline)
-            Spacer()
+          ParkSubpageHeader(title: tr("书库更新"), backLabel: tr("返回"), back: back) {
             Button(tr("筛选")) { showFilters.toggle() }
-          }.padding(.horizontal)
+              .parkSecondaryAction()
+              .accessibilityAddTraits(showFilters ? .isSelected : [])
+          }
           List {
             if let data {
               Picker(tr("分类"), selection: $category) {

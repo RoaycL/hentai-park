@@ -53,11 +53,15 @@ enum AlbumGrid {
     var body: some View {
         VStack(alignment: .leading) {
             HStack {
-                Button(tr("返回"), action: close).keyboardShortcut(.cancelAction)
+                ParkBackButton(label: tr("返回"), action: close).keyboardShortcut(.cancelAction)
                 Text((site.name ?? site.key) + " · " + tr("相册")).font(.headline)
                 Spacer()
-                Button(tr("刷新")) { fetch(reset: true) }.keyboardShortcut("r", modifiers: .command)
-            }
+                Button { fetch(reset: true) } label: {
+                    Label(tr("刷新"), systemImage: "arrow.clockwise").labelStyle(.iconOnly)
+                }
+                .buttonStyle(ParkCircleGlassButtonStyle())
+                .keyboardShortcut("r", modifiers: .command)
+            }.parkGlassGroup()
             GeometryReader { area in
                 let visibleColumns = AlbumGrid.columns(preferred: columns, width: area.size.width, tile: tileWidth)
                 ScrollView {
@@ -75,7 +79,7 @@ enum AlbumGrid {
                                     save { try await session.saveAlbumCollapsed(value); collapsed = value }
                                 }))
                             }.disabled(saving)
-                        }
+                        }.parkFilterAction().parkGlassGroup()
                         if let dates {
                             let range = dates.lowerBound.formatted(date: .abbreviated, time: .omitted) + " – " +
                                 dates.upperBound.formatted(date: .abbreviated, time: .omitted)
@@ -85,10 +89,9 @@ enum AlbumGrid {
                                         .fixedSize(horizontal: false, vertical: true)
                                     Image(systemName: "xmark.circle.fill").accessibilityHidden(true)
                                 }
-                                .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(ParkGlassPillButtonStyle())
                             .accessibilityLabel(tr("清除日期"))
                             .accessibilityValue(range)
                         }
@@ -184,10 +187,11 @@ enum AlbumGrid {
             DatePicker(tr("开始日期"), selection: $start, displayedComponents: .date)
             DatePicker(tr("结束日期"), selection: $end, displayedComponents: .date)
             HStack {
-                Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction).parkSecondaryAction()
                 Spacer()
-                Button(tr("确定")) { apply(start...end) }.disabled(start > end).keyboardShortcut(.defaultAction)
-            }
+                Button(tr("确定")) { apply(start...end) }.parkProminentAction()
+                    .disabled(start > end).keyboardShortcut(.defaultAction)
+            }.parkGlassGroup()
         }.padding()
     }
 }
@@ -210,7 +214,8 @@ enum AlbumGrid {
                 SiteDetails(session: session, library: library, site: site, workId: entry.id, preview: nil,
                             locale: locale, incognito: incognito, tr: tr, openedDetail: post, close: close)
             } else if failed {
-                Button(tr("返回"), action: close); Button(tr("重试")) { attempt += 1 }
+                ParkBackButton(label: tr("返回"), action: close)
+                Button(tr("重试")) { attempt += 1 }.parkSecondaryAction()
             } else { ParkPageLoading() }
         }.task(id: attempt) {
             guard entry.presentation == "post" else { return }

@@ -333,7 +333,7 @@ struct ReaderArtwork: View {
             }.modifier(ReaderFormScrolling())
             if failed { Text(tr("保存失败，请重试")) }
             HStack {
-                Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction).parkSecondaryAction()
                 Spacer()
                 Button(tr("保存")) {
                     saving = true
@@ -342,8 +342,8 @@ struct ReaderArtwork: View {
                         do { try await session.saveComicAppearance(draft, from: original); dismiss() }
                         catch { failed = true }
                     }
-                }.keyboardShortcut(.defaultAction)
-            }
+                }.keyboardShortcut(.defaultAction).parkProminentAction()
+            }.parkGlassGroup()
         }
         .padding().disabled(saving).interactiveDismissDisabled(saving)
         #if os(macOS)
@@ -399,7 +399,7 @@ private final class OriginalPageFile: @unchecked Sendable {
         VStack(alignment: .leading, spacing: 16) {
             Text(tr("第 {value0} 页").replacingOccurrences(of: "{value0}", with: String(index + 1))).font(.headline)
             if let file {
-                Button(tr("保存到相册")) { savePhoto(file) }
+                Button(tr("保存到相册")) { savePhoto(file) }.parkProminentAction()
                 SavedFileExportButton(url: file.url, filename: file.url.lastPathComponent, label: tr("另存为副本"), tr: tr)
                 FileShareButton(url: file.url, label: tr("分享"))
             } else if message == nil { ProgressView() }
@@ -407,7 +407,7 @@ private final class OriginalPageFile: @unchecked Sendable {
                 Text(tr(message))
                 if file == nil { Button(tr("重试")) { retry += 1 } }
             }
-            Button(tr("完成")) { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(tr("完成")) { dismiss() }.keyboardShortcut(.cancelAction).parkSecondaryAction()
         }.padding()
         .disabled(saving).interactiveDismissDisabled(saving)
         .task(id: retry) {

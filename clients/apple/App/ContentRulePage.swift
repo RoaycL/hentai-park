@@ -30,7 +30,7 @@ private struct AppleRuleConfirmation:Identifiable {
         VStack(alignment:.leading,spacing:8) {
             if !hideHeader {
                 ParkSubpageHeader(title: tr("内容过滤"), backLabel: tr("返回"), back: back) {
-                    Button(tr("刷新")) { tick += 1 }.disabled(busy)
+                    Button(tr("刷新")) { tick += 1 }.parkSecondaryAction().disabled(busy)
                 }
             }
             if let failed {
@@ -153,7 +153,11 @@ private struct AppleRuleConfirmation:Identifiable {
             Text(tr("多语言别名（每行一个）"))
             TextEditor(text:$translations).frame(minHeight:72,maxHeight:160)
             if let failed {Text(tr(failed))}
-            HStack{Button(tr("取消"),action:cancel);Spacer();Button(tr("保存")){submit()}}
+            HStack {
+                Button(tr("取消"), action: cancel).parkSecondaryAction()
+                Spacer()
+                Button(tr("保存")) { submit() }.parkProminentAction()
+            }.parkGlassGroup()
         }.padding().disabled(busy).interactiveDismissDisabled(busy)
     }
     private func submit(){

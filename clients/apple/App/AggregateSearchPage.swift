@@ -649,7 +649,7 @@ import SwiftUI
         }
         if let status { Text(tr(status)) }
         HStack {
-          Button(tr("取消")) { choosing = false }
+          Button(tr("取消")) { choosing = false }.parkSecondaryAction()
           Spacer()
           Button(tr("应用")) {
             guard !saving, count > 0 else { return }
@@ -665,8 +665,8 @@ import SwiftUI
                 if term.isEmpty && !input.isEmpty { submit() } else { restartSearch() }
               } catch { status = "保存失败，请重试" }
             }
-          }.disabled(count == 0 || excluded == scope?.excluded)
-        }
+          }.parkProminentAction().disabled(count == 0 || excluded == scope?.excluded)
+        }.parkGlassGroup()
       }.padding().disabled(saving).interactiveDismissDisabled(saving)
     }
     .parkSheet(isPresented:$translatePrompt){
@@ -840,7 +840,11 @@ import SwiftUI
   @State private var generation=UUID()
   var body:some View {
     VStack(alignment:.leading){
-      HStack{Text(tr(original==nil ? "目标语言":"多语言搜索")).font(.headline);Spacer();Button(tr("取消")){cancel();close()}}
+      HStack {
+        Text(tr(original == nil ? "目标语言" : "多语言搜索")).font(.headline)
+        Spacer()
+        Button(tr("取消")) { cancel(); close() }.parkSecondaryAction()
+      }
       if let original{
         Text(original).textSelection(.enabled)
         Text(tr("将关键词翻译为所选语言，同时搜索原词和译词并合并结果。")).font(.caption)
@@ -854,7 +858,7 @@ import SwiftUI
           }
         }.disabled(operation != nil)
         if let error {Text(tr(error)).foregroundStyle(.secondary)}
-        Button(tr(original==nil ? "保存":"多语言搜索")){apply()}
+        Button(tr(original == nil ? "保存" : "多语言搜索")) { apply() }.parkProminentAction()
           .disabled(operation != nil || (original != nil && (selected.isEmpty || original?.isEmpty==true || library==nil)))
         if operation != nil {ProgressView()}
       }else if let error { Text(tr(error));Button(tr("重试")){self.error=nil;loadID+=1} }

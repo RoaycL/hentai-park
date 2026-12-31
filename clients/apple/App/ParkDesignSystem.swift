@@ -558,15 +558,7 @@ extension EnvironmentValues {
         }
         .padding(.horizontal, ParkGap.l)
         .padding(.vertical, 11)
-        .background(
-            RoundedRectangle(cornerRadius: ParkRadii.medium, style: .continuous)
-                .fill(scheme == .dark ? ParkPalette.surfaceHigh(.dark) : Color.white)
-                .shadow(color: Color.black.opacity(scheme == .dark ? 0.45 : 0.14), radius: 12, x: 0, y: 4)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: ParkRadii.medium, style: .continuous)
-                .stroke(ParkPalette.outlineVariant(scheme), lineWidth: 0.5)
-        )
+        .parkGlassCard()
         .frame(maxWidth: 460)
         .onHover { hovered = $0 }
         .onChange(of: hovered || focused || reading) { center.pause($0, id: item.id) }
@@ -1024,10 +1016,8 @@ struct ParkCoverSelection: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .frame(minHeight: 34)
-            .background(
-                Capsule()
-                    .fill(selected ? ParkPalette.defaultAccent(scheme).opacity(scheme == .dark ? 0.15 : 0.10) : ParkPalette.surfaceHigh(scheme))
-            )
+            .parkControlSurface(in: Capsule(), tint: selected ? Color.accentColor.opacity(0.18) : nil,
+                fallback: selected ? ParkPalette.defaultAccent(scheme).opacity(scheme == .dark ? 0.15 : 0.10) : ParkPalette.surfaceHigh(scheme))
             #if os(iOS)
             .frame(minHeight: 44)
             #endif
@@ -1056,29 +1046,13 @@ struct ParkCoverSelection: View {
                     .font(.footnote)
                     .foregroundColor(ParkPalette.onSurfaceVariant(scheme))
                     .multilineTextAlignment(.center)
-                Button(action: loadMore) {
-                    Text(tr("重试"))
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Capsule().fill(ParkPalette.surfaceHigh(scheme)))
-                        .foregroundColor(.accentColor)
-                }
-                .buttonStyle(.plain)
+                Button(tr("重试"), action: loadMore).buttonStyle(ParkGlassPillButtonStyle())
             } else if loading {
                 ProgressView()
                     .padding(.vertical, ParkGap.s)
             } else if hasNext {
                 if paused {
-                    Button(action: loadMore) {
-                        Text(tr("继续加载"))
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(Capsule().fill(ParkPalette.surfaceHigh(scheme)))
-                            .foregroundColor(.accentColor)
-                    }
-                    .buttonStyle(.plain)
+                    Button(tr("继续加载"), action: loadMore).buttonStyle(ParkGlassPillButtonStyle())
                 } else {
                     ProgressView()
                         .padding(.vertical, ParkGap.s)
@@ -1385,7 +1359,7 @@ func bookTitleLines(_ title: String) -> String {
             HStack {
                 Text(tr("完整标题")).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button(tr("关闭")) { dismiss() }.frame(minHeight: 44)
+                Button(tr("关闭")) { dismiss() }.parkSecondaryAction().frame(minHeight: 44)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: ParkGap.s) {
@@ -1407,8 +1381,7 @@ func bookTitleLines(_ title: String) -> String {
                 #endif
             } label: {
                 Label(tr(copied ? "已复制" : "复制标题"), systemImage: copied ? "checkmark" : "doc.on.doc")
-                    .frame(minHeight: 44)
-            }
+            }.parkSecondaryAction().frame(minHeight: 44)
         }
         .padding()
         #if os(macOS)
@@ -1761,6 +1734,31 @@ private extension EnvironmentValues {
 }
 
 extension View {
+    // A presented view does not share the presenting toolbar's navigation or material.
+    func parkPresentationRoot() -> some View {
+        environment(\.parkUsesNativeNavBar, false).environment(\.parkInsideGlass, false)
+    }
+
+    @ViewBuilder func parkControlSurface(in shape: some Shape, tint: Color? = nil, fallback: Color) -> some View {
+        #if os(iOS) && compiler(>=6.2)
+        if #available(iOS 26, *) {
+            self.glassEffect(.regular.tint(tint).interactive(), in: shape)
+        } else { self.background(fallback, in: shape) }
+        #else
+        self.background(fallback, in: shape)
+        #endif
+    }
+
+    @ViewBuilder func parkSecondaryAction() -> some View {
+        #if os(iOS) && compiler(>=6.2)
+        if #available(iOS 26, *) {
+            self.buttonStyle(ParkGlassPillButtonStyle())
+        } else { self }
+        #else
+        self
+        #endif
+    }
+
     @ViewBuilder func parkGlassGroup(spacing: CGFloat = 8) -> some View {
         #if os(iOS) && compiler(>=6.2)
         if #available(iOS 26, *) {
@@ -2195,7 +2193,7 @@ struct ParkCircleGlassButtonStyle: ButtonStyle {
     @ViewBuilder private func styled(_ configuration: Configuration) -> some View {
         let base = configuration.label
             .font(.system(size: 15, weight: .semibold))
-            .foregroundColor(ParkPalette.onSurface(scheme))
+            .foregroundColor(configuration.role == .destructive ? Color.red : ParkPalette.onSurface(scheme))
             .frame(width: size, height: size)
         #if os(iOS) && compiler(>=6.2)
         if #available(iOS 26.0, *) {
@@ -2267,6 +2265,16 @@ extension EnvironmentValues {
 }
 #endif
 
+struct ParkBackButton: View {
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Label(label, systemImage: "chevron.backward").labelStyle(.iconOnly) }
+            .buttonStyle(ParkCircleGlassButtonStyle())
+    }
+}
+
 @MainActor struct ParkSubpageHeader<Trailing: View>: View {
     @Environment(\.parkUsesNativeNavBar) private var usesNativeNavBar
     let title: String
@@ -2287,9 +2295,7 @@ extension EnvironmentValues {
     }
 
     private var backButton: some View {
-        Button(action: back) { Image(systemName: "chevron.backward") }
-            .buttonStyle(ParkCircleGlassButtonStyle())
-            .accessibilityLabel(Text(backLabel))
+        ParkBackButton(label: backLabel, action: back)
     }
 
     private var heading: some View {

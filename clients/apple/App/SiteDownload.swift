@@ -54,14 +54,14 @@ import SwiftUI
       }
       if let message { Text(tr(message)) }
       HStack {
-        Button(tr("取消")) { dismiss() }
+        Button(tr("取消")) { dismiss() }.parkSecondaryAction()
         Spacer()
         if !pickingLine {
           Button(tr(work.media == "video" ? "选择下载线路" : "开始下载")) {
             if work.media == "video" { pickingLine = true } else { save(index: nil) }
-          }.disabled(chapters.isEmpty)
+          }.parkProminentAction().disabled(chapters.isEmpty)
         }
-      }
+      }.parkGlassGroup()
     }
     .padding().disabled(saving).interactiveDismissDisabled(saving)
     .task(id: pickingLine ? retry : -1) {
@@ -175,7 +175,7 @@ import SwiftUI
           HStack {
             Text(tr("已选 {count}").replacingOccurrences(of: "{count}", with: String(selected.count))).font(.headline)
             Spacer()
-            Button(tr("取消")) { editing = false }
+            Button(tr("取消")) { editing = false }.parkSecondaryAction()
           }
           Button(tr(selected.count == rows.count ? "取消全选" : "全选")) {
             selected = selected.count == rows.count ? [] : Set(rows.map(\.id))
@@ -198,12 +198,12 @@ import SwiftUI
                   let earlier = Array(work.chapters.prefix { $0.id != id })
                   Button(tr("之前的章节标为已读")) { mark(earlier, read: true) }.disabled(earlier.isEmpty)
                 }
-              }.disabled(incognito || selected.isEmpty)
+              }.parkSecondaryAction().disabled(incognito || selected.isEmpty)
             }
             if canDownload {
-              Button(tr("下载")) { downloading = true }.disabled(selected.isEmpty)
+              Button(tr("下载")) { downloading = true }.parkProminentAction().disabled(selected.isEmpty)
             }
-          }
+          }.parkGlassGroup()
         }
         .padding()
         #if os(macOS)

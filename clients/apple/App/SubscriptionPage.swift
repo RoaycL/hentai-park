@@ -55,28 +55,24 @@ import SwiftUI
         }.id(opened.event.key)
       } else {
         VStack(alignment: .leading) {
-          HStack {
-            Button {
-              if fromSettings && showingRecords {
-                showingRecords = false
-                if !pageStarts.isEmpty { run(page: []) {} }
-              } else { back() }
-            } label: { Image(systemName: "chevron.backward") }
-            .buttonStyle(ParkCircleGlassButtonStyle())
-            .accessibilityLabel(tr("返回"))
-            Text(tr(showsEvents ? "订阅更新" : "订阅")).font(.headline).accessibilityAddTraits(.isHeader)
-            Spacer()
+          ParkSubpageHeader(title: tr(showsEvents ? "订阅更新" : "订阅"), backLabel: tr("返回"), back: {
+            if fromSettings && showingRecords {
+              showingRecords = false
+              if !pageStarts.isEmpty { run(page: []) {} }
+            } else { back() }
+          }) {
             if showsEvents, let data, !data.events.isEmpty {
               Menu(tr("管理")) {
                 Button(tr("全部标为已读")) { run { try await session.readAllSubscriptionEvents() } }
                 Button(tr("清空订阅更新"), role: .destructive) { clearingEvents = true }
               }
               .accessibilityLabel(tr("管理") + " · " + tr("订阅更新"))
+              .parkSecondaryAction()
               .disabled(operation != nil)
             }
-          }.padding(.horizontal)
+          }
           if showsEvents, let data, !pageStarts.isEmpty || data.events.count > 100 {
-            HStack {
+            HStack(spacing: 8) {
               if !pageStarts.isEmpty {
                 Button(tr("上一页")) { run(page: Array(pageStarts.dropLast())) {} }
               }
@@ -84,7 +80,7 @@ import SwiftUI
               if data.events.count > 100 {
                 Button(tr("下一页")) { run(page: pageStarts + [data.events[99]]) {} }
               }
-            }.disabled(operation != nil).padding(.horizontal)
+            }.parkSecondaryAction().parkGlassGroup().disabled(operation != nil).padding(.horizontal)
           }
           List {
             if let status { Text(tr(status)) }
@@ -324,23 +320,31 @@ import SwiftUI
       if let target,let selected{
         SubscriptionContentDestination(session:session,library:library,source:selected.id,dimension:"posts",value:target.id,label:target.label ?? target.id,locale:locale,incognito:incognito,tr:tr,close:{self.target=nil})
       }else{
-        List{
-          Button(tr("返回")){if selected==nil{close()}else{selected=nil;reset()}}
-          if let selected{
-            Text(selected.name).font(.headline)
-            if selected.communities{Toggle(tr("已加入频道"),isOn:Binding(get:{communities},set:{communities=$0;reset()}))}
-            TextField(tr("搜索"),text:$input).onSubmit{search()}
-            Button(tr("搜索")){search()}
-            ForEach(rows){r in Button(r.label ?? r.id){target=r}}
-            if let next,!loading,error==nil{Button(tr("加载更多")){cursor=next;revision+=1}}
-            if !loading,error==nil,rows.isEmpty{Text(tr("暂无内容"))}
-          }else if let sources{
-            ForEach(sources){s in Button(s.name){selected=s;communities=false;input="";query="";reset()}}
-            if sources.isEmpty{Text(tr("暂无内容"))}
-          }
-          if let error{Text(tr(error));Button(tr("重试")){revision+=1}}
-          if loading && !rows.isEmpty { ProgressView().frame(maxWidth: .infinity) }
-        }.parkPageLoading(loading && rows.isEmpty && error == nil)
+        VStack(alignment: .leading, spacing: 0) {
+          ParkSubpageHeader(title: selected?.name ?? tr("已加入或已关注"), backLabel: tr("返回"), back: {
+            if selected == nil { close() } else { selected = nil; reset() }
+          })
+          .environment(\.parkUsesNativeNavBar, false)
+          List {
+            if let selected {
+              if selected.communities { Toggle(tr("已加入频道"), isOn: Binding(get: { communities }, set: { communities = $0; reset() })) }
+              HStack(spacing: 8) {
+                ParkSearchCapsule(text: $input, placeholder: tr("搜索"), clearLabel: tr("清空"), onSubmit: search)
+                  .submitLabel(.search)
+                Button(action: search) { Label(tr("搜索"), systemImage: "arrow.up").labelStyle(.iconOnly) }
+                  .buttonStyle(ParkCircleGlassButtonStyle())
+              }.parkGlassGroup().listRowBackground(Color.clear)
+              ForEach(rows) { r in Button(r.label ?? r.id) { target = r } }
+              if let next, !loading, error == nil { Button(tr("加载更多")) { cursor = next; revision += 1 } }
+              if !loading, error == nil, rows.isEmpty { Text(tr("暂无内容")) }
+            } else if let sources {
+              ForEach(sources) { s in Button(s.name) { selected = s; communities = false; input = ""; query = ""; reset() } }
+              if sources.isEmpty { Text(tr("暂无内容")) }
+            }
+            if let error { Text(tr(error)); Button(tr("重试")) { revision += 1 } }
+            if loading && !rows.isEmpty { ProgressView().frame(maxWidth: .infinity) }
+          }.parkPageLoading(loading && rows.isEmpty && error == nil)
+        }
       }
     }.task(id:revision){
       loading=true;error=nil
@@ -381,7 +385,14 @@ import SwiftUI
         AppleSubscriptionPosts(session:session,library:library,site:site,value:value,label:label,locale:locale,incognito:incognito,tr:tr,close:close)
       }else if let site,let query {
         SourceResults(session:session,library:library,site:site,locale:locale,incognito:incognito,tr:tr,startingTag:query,close:close)
-      }else {VStack{Button(tr("返回"),action:close);if let error{Text(tr(error));Button(tr("重试")){retry+=1}}else{ParkPageLoading()}}}
+      } else {
+        VStack {
+          ParkSubpageHeader(title: label, backLabel: tr("返回"), back: close)
+            .environment(\.parkUsesNativeNavBar, false)
+          if let error { Text(tr(error)); Button(tr("重试")) { retry += 1 } }
+          else { ParkPageLoading() }
+        }
+      }
     }.task(id:retry){
       error=nil
       do {
@@ -433,12 +444,13 @@ import SwiftUI
         SiteDetails(session:session,library:library,site:site,workId:post.id,preview:nil,locale:locale,incognito:incognito,tr:tr,openedDetail:post,close:{self.post=nil})
       }else if shorts{
         VStack{
-          HStack{
-            Button(tr("返回")){shorts=false}
-            Spacer()
+          ParkSubpageHeader(title: label, backLabel: tr("返回"), back: { shorts = false }) {
             Button(tr("上一页")){clipIndex-=1}.disabled(clipIndex==0)
+              .parkSecondaryAction()
             Button(tr("下一页")){clipIndex+=1}.disabled(clipIndex+1>=clips.count)
-          }.padding(.horizontal)
+              .parkSecondaryAction()
+          }
+          .environment(\.parkUsesNativeNavBar, false)
           if clips.indices.contains(clipIndex){
             let clip=clips[clipIndex]
             MovieReader(key:ChapterKey(source:site.key,workId:clip.owner,chapterId:clip.id),title:clip.title,incognito:true,showBack:false,tr:tr,back:{shorts=false},library:library).id([site.key,clip.owner,clip.id])
@@ -452,32 +464,35 @@ import SwiftUI
       }else if let album{
         SiteAlbumPage(session:session,library:library,site:site,scope:album,locale:locale,incognito:incognito,tr:tr){self.album=nil}
       }else{
-        List{
-          Button(tr("返回"),action:close);Text(label).font(.headline)
-          HStack{
-            Button(tr("刷新")){replacement=true;retry+=1}.disabled(loading)
-            if site.album{Button(tr("相册")){album=try? JSONEncoder().encode(["target":value])}}
-            if offersShorts{Button(tr("短视频模式")){clipIndex=0;shorts=true}}
-          }.buttonStyle(.borderless)
-          Picker(tr("筛选"),selection:$filter){ForEach(modes.indices,id:\.self){i in Text(tr(modes[i].1)).tag(modes[i].0)}}
-          Button(tr(reveal ? "隐藏被过滤内容":"显示被过滤内容")){if reveal{toggle(false)}else{confirm=true}}
-          if site.previewContent {
-            Button(tr(hidePreview ? "显示预览内容":"隐藏预览内容")){hidePreview.toggle()}
-          }
-          ForEach(visible) { item in
-            ParkResultLink(title: item.title, icon: !item.videoIDs.isEmpty ? "play.rectangle" : item.hasMedia ? "photo" : "doc.text") {
-              error=nil;failedOpen=nil;opening=item.id
+        VStack(alignment: .leading, spacing: 0) {
+          ParkSubpageHeader(title: label, backLabel: tr("返回"), back: close)
+            .environment(\.parkUsesNativeNavBar, false)
+          List {
+            ParkAdaptiveToolbar { _ in
+              Button(tr("刷新")) { replacement = true; retry += 1 }.parkFilterAction().disabled(loading)
+              if site.album { Button(tr("相册")) { album = try? JSONEncoder().encode(["target": value]) }.parkFilterAction() }
+              if offersShorts { Button(tr("短视频模式")) { clipIndex = 0; shorts = true }.parkFilterAction() }
+            }.listRowBackground(Color.clear)
+            Picker(tr("筛选"),selection:$filter){ForEach(modes.indices,id:\.self){i in Text(tr(modes[i].1)).tag(modes[i].0)}}
+            Button(tr(reveal ? "隐藏被过滤内容":"显示被过滤内容")){if reveal{toggle(false)}else{confirm=true}}
+            if site.previewContent {
+              Button(tr(hidePreview ? "显示预览内容":"隐藏预览内容")){hidePreview.toggle()}
             }
-          }
-          if let error{Text(tr(error));Button(tr("重试")){
-            if let failedOpen {opening=failedOpen;self.failedOpen=nil;self.error=nil}else{retry+=1}
-          }}
-          else if loading {
-            if !visible.isEmpty { ProgressView().frame(maxWidth: .infinity) }
-          }
-          else if more{Button(tr("加载更多")){replacement=false;retry+=1}}
-          else if visible.isEmpty{Text(tr("暂无内容"))}
-        }.parkPageLoading(loading && visible.isEmpty && error == nil)
+            ForEach(visible) { item in
+              ParkResultLink(title: item.title, icon: !item.videoIDs.isEmpty ? "play.rectangle" : item.hasMedia ? "photo" : "doc.text") {
+                error=nil;failedOpen=nil;opening=item.id
+              }
+            }
+            if let error{Text(tr(error));Button(tr("重试")){
+              if let failedOpen {opening=failedOpen;self.failedOpen=nil;self.error=nil}else{retry+=1}
+            }}
+            else if loading {
+              if !visible.isEmpty { ProgressView().frame(maxWidth: .infinity) }
+            }
+            else if more{Button(tr("加载更多")){replacement=false;retry+=1}}
+            else if visible.isEmpty{Text(tr("暂无内容"))}
+          }.parkPageLoading(loading && visible.isEmpty && error == nil)
+        }
       }
     }.task(id:site.key){
       do{let offered=try await session.hasSubscriptionShorts(library,source:site.key);try Task.checkCancellation();offersShorts=offered}catch{}
@@ -615,12 +630,12 @@ private enum SubscriptionInput {
         }
         if let error { Text(tr(error)) }
       }
-      HStack {
-        Button(tr("取消")) { dismiss() }
+      HStack(spacing: 8) {
+        Button(tr("取消")) { dismiss() }.parkSecondaryAction()
         Spacer()
         if busy { ProgressView(tr("正在保存…")) }
-        else { Button(tr("保存"), action: save).disabled(!canSave) }
-      }
+        else { Button(tr("保存"), action: save).parkProminentAction().disabled(!canSave) }
+      }.parkGlassGroup()
     }
     .padding().disabled(busy).interactiveDismissDisabled(busy)
     .task(id: attempt) {

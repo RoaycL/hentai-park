@@ -26,17 +26,23 @@ import ParkCore
           if selected.kind == "image" || (selected.kind == "video" && bundle.contents.kind != "voice") {
             let media = bundle.contents.entries.filter { $0.parent == selected.parent && ["image", "video"].contains($0.kind) }
             if let index = media.firstIndex(where: { $0.id == selected.id }), media.count > 1 {
-              HStack {
-                Button(tr("上一页")) { self.selected = media[index - 1] }.disabled(index == 0)
+              HStack(spacing: 8) {
+                Button(tr("上一页")) { self.selected = media[index - 1] }
+                  .parkSecondaryAction().disabled(index == 0)
                 Spacer()
-                Button(tr("下一页")) { self.selected = media[index + 1] }.disabled(index + 1 == media.count)
-              }.padding(.horizontal)
+                Button(tr("下一页")) { self.selected = media[index + 1] }
+                  .parkSecondaryAction().disabled(index + 1 == media.count)
+              }
+              .parkGlassGroup()
+              .padding(.horizontal)
             }
           }
         }
       } else {
         VStack(alignment: .leading) {
-          Button(tr("返回")) { if parents.isEmpty { back() } else { parents.removeLast() } }.padding(.horizontal)
+          ParkBackButton(label: tr("返回")) {
+            if parents.isEmpty { back() } else { parents.removeLast() }
+          }.padding(.horizontal)
           if let bundle {
             List {
               Text(parents.last.flatMap { id in bundle.contents.entries.first { $0.id == id }?.name } ?? work.title).font(.headline)
@@ -108,7 +114,7 @@ import ParkCore
       VoiceCaptionPage(session: session, library: nil, key: bundle.key, node: caption, tr: tr, dismiss: { selected = nil }, seek: nil)
     } else {
       VStack(alignment: .leading) {
-        Button(tr("返回")) { selected = nil }
+        ParkBackButton(label: tr("返回")) { selected = nil }
         Text(node.name).font(.headline)
         if node.kind == "image" {
           BundlePicture(session: session, key: bundle.key, node: node, maximum: 4096, tr: tr)

@@ -77,12 +77,12 @@ import SwiftUI
     var body:some View {
         VStack(alignment:.leading) {
             HStack {
-                Text(tr("AI 服务设置")).font(.headline)
-                Spacer()
-                if saving { ProgressView() }
-                Button(tr("返回")) {
+                ParkBackButton(label: tr("返回")) {
                     if changed { discarding = true } else { close() }
                 }.disabled(saving).keyboardShortcut(.cancelAction)
+                Text(tr("AI 服务设置")).font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if saving { ProgressView() }
             }
             if ready {
                 Form {
@@ -106,8 +106,13 @@ import SwiftUI
                     Button(tr("保存")) {Task {await save()}}.disabled(!changed)
                 }.disabled(saving || job != nil)
             } else if loading { ProgressView() }
-            else { Button(tr("重试")) {Task {await load()}} }
-            if job != nil {HStack {ProgressView();Button(tr("取消")) {job?.cancel()}}}
+            else { Button(tr("重试")) {Task {await load()}}.parkSecondaryAction() }
+            if job != nil {
+                HStack {
+                    ProgressView()
+                    Button(tr("取消")) { job?.cancel() }.parkSecondaryAction()
+                }
+            }
             if let notice {Text(tr(notice)).font(.caption)}
         }.padding().task {await load()}.onDisappear {job?.cancel();key=""}
         .interactiveDismissDisabled(changed || saving)
@@ -148,19 +153,31 @@ import SwiftUI
     }
     var body:some View {
         VStack(alignment:.leading){
-            HStack{Text(tr("AI 创作")).font(.headline);Spacer();Button(tr("返回")){task?.cancel();dismiss()}}
+            HStack {
+                ParkBackButton(label: tr("返回")) { task?.cancel(); dismiss() }
+                Text(tr("AI 创作")).font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
             if !endpoint.isEmpty {
                 Text(tr("接口地址")+": "+endpoint).lineLimit(2)
                 Text(tr("酒馆需要自行配置兼容 OpenAI 的 AI 服务；对话内容会发送到所选服务。")).font(.caption)
                 ScrollView{Text(original).frame(maxWidth:.infinity,alignment:.leading)}.frame(maxHeight:90)
                 TextField(tr("描述你想创作的内容"),text:$direction).disabled(task != nil)
-                if task != nil{HStack{ProgressView();Button(tr("停止生成")){task?.cancel()}}}
-                else {Button(tr("生成草稿")){generate()}.disabled(direction.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)}
+                if task != nil {
+                    HStack {
+                        ProgressView()
+                        Button(tr("停止生成")) { task?.cancel() }.parkSecondaryAction()
+                    }
+                } else {
+                    Button(tr("生成草稿")) { generate() }
+                        .parkSecondaryAction()
+                        .disabled(direction.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                }
                 if let text=preview{
                     ScrollView{Text(text).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)}
                     Button(tr("应用")){
                         if accept(text){dismiss()}else{failure="保存失败，请重试"}
-                    }
+                    }.parkProminentAction()
                 }
             }
             if let failure {Text(tr(failure)).foregroundColor(.red)}
@@ -198,7 +215,11 @@ import SwiftUI
     private func reset(){proposal=nil;rows=[];omitted=[]}
     var body:some View {
         VStack(alignment:.leading){
-            HStack{Text(tr("AI 创作酒馆资源")).font(.headline);Spacer();Button(tr("返回")){job?.cancel();dismiss()}}
+            HStack {
+                ParkBackButton(label: tr("返回")) { job?.cancel(); dismiss() }
+                Text(tr("AI 创作酒馆资源")).font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
             Form{
                 Text(tr("酒馆需要自行配置兼容 OpenAI 的 AI 服务；对话内容会发送到所选服务。"))
                 Text(tr("接口地址")+": "+endpoint)
@@ -246,7 +267,12 @@ import SwiftUI
                         .disabled(rows.allSatisfy{omitted.contains($0.id)})
                 }
             }.disabled(job != nil)
-            if job != nil{HStack{ProgressView();Button(tr("取消")){job?.cancel()}}}
+            if job != nil {
+                HStack {
+                    ProgressView()
+                    Button(tr("取消")) { job?.cancel() }.parkSecondaryAction()
+                }
+            }
             if let error{Text(tr(error)).foregroundColor(.red)}
         }.padding().task{
             do{endpoint=try await session.tavernServiceSettings().endpoint;if endpoint.isEmpty{error="请先在酒馆设置中配置 AI 服务"}}

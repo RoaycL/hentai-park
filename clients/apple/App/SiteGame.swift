@@ -20,18 +20,24 @@ import SwiftUI
 
   var body: some View {
     VStack {
+      #if os(iOS)
+      HStack(spacing: 8) {
+        ParkBackButton(label: tr("返回"), action: back)
+        Spacer(minLength: 0)
+        if problem == nil, let target { gameActions(target) }
+      }
+      .parkGlassGroup()
+      .padding(.horizontal)
+      #else
       Button(tr("返回"), action: back)
+      #endif
       if let problem {
         Text(tr(problem))
-        if problem == "游戏加载失败" { Button(tr("重试"), action: reload) }
+        if problem == "游戏加载失败" { Button(tr("重试"), action: reload).parkSecondaryAction() }
       } else if let target {
-        HStack {
-          GameSaveMenu(controls: controls, session: session, source: site, target: target, tr: tr)
-          Button(tr(keysVisible ? "隐藏虚拟按键" : "显示虚拟按键")) {
-            if keysVisible { controls.releaseKeys() }
-            keysVisible.toggle()
-          }
-        }.disabled(!ready || failed || obscured || phase != .active)
+        #if !os(iOS)
+        HStack { gameActions(target) }
+        #endif
         IsolatedSitePage(
           policy: .game(target), controls: controls, suspended: obscured || phase != .active,
           ready: $ready, failed: $failed
@@ -50,7 +56,7 @@ import SwiftUI
           }
         }
         if failed {
-          Button(tr("游戏加载失败") + " · " + tr("重试"), action: reload)
+          Button(tr("游戏加载失败") + " · " + tr("重试"), action: reload).parkSecondaryAction()
         } else if !ready {
           ProgressView()
         }
@@ -75,6 +81,26 @@ import SwiftUI
         if !Task.isCancelled { problem = "游戏加载失败" }
       }
     }
+  }
+
+  @ViewBuilder private func gameActions(_ target: OnlineGame) -> some View {
+    Group {
+      GameSaveMenu(controls: controls, session: session, source: site, target: target, tr: tr)
+      Button {
+        if keysVisible { controls.releaseKeys() }
+        keysVisible.toggle()
+      } label: {
+        Label(tr(keysVisible ? "隐藏虚拟按键" : "显示虚拟按键"),
+              systemImage: keysVisible ? "gamecontroller.fill" : "gamecontroller")
+      }
+      #if os(iOS)
+      .labelStyle(.iconOnly)
+      .buttonStyle(ParkCircleGlassButtonStyle())
+      .accessibilityAddTraits(keysVisible ? .isSelected : [])
+      #else
+      .labelStyle(.titleOnly)
+      #endif
+    }.disabled(!ready || failed || obscured || phase != .active)
   }
 
   private func reload() {

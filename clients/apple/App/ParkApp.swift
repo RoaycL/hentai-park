@@ -365,25 +365,29 @@ private struct PrivacyCover: ViewModifier {
 }
 
 extension View {
+    private func parkPanel() -> some View {
+        parkPresentationRoot().modifier(PrivacyCover())
+    }
+
     func parkSheet<Panel: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                                 @ViewBuilder content: @escaping () -> Panel) -> some View {
-        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().modifier(PrivacyCover()) }
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().parkPanel() }
     }
 
     func parkSheet<Item: Identifiable, Panel: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                    @ViewBuilder content: @escaping (Item) -> Panel) -> some View {
-        sheet(item: item, onDismiss: onDismiss) { item in content(item).modifier(PrivacyCover()) }
+        sheet(item: item, onDismiss: onDismiss) { item in content(item).parkPanel() }
     }
 
     #if os(iOS)
     func parkFullScreenCover<Panel: View>(isPresented: Binding<Bool>,
                                           @ViewBuilder content: @escaping () -> Panel) -> some View {
-        fullScreenCover(isPresented: isPresented) { content().modifier(PrivacyCover()) }
+        fullScreenCover(isPresented: isPresented) { content().parkPanel() }
     }
 
     func parkFullScreenCover<Item: Identifiable, Panel: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                              @ViewBuilder content: @escaping (Item) -> Panel) -> some View {
-        fullScreenCover(item: item, onDismiss: onDismiss) { item in content(item).modifier(PrivacyCover()) }
+        fullScreenCover(item: item, onDismiss: onDismiss) { item in content(item).parkPanel() }
     }
     #endif
 }
@@ -439,7 +443,8 @@ extension View {
                     VStack {
                         Text(access.tr("HentaiPark 已锁定"))
                         if access.failed { Text(access.tr(access.failureKey)) }
-                        Button(access.tr(access.failed ? "重试" : "解锁")) { Task { await access.unlock() } }.disabled(access.busy)
+                        Button(access.tr(access.failed ? "重试" : "解锁")) { Task { await access.unlock() } }
+                            .parkProminentAction().disabled(access.busy)
                     }
                     .onAppear { tryAutomaticUnlock() }
                     .onChange(of: phase) { _ in tryAutomaticUnlock() }
@@ -1922,7 +1927,7 @@ extension View {
             }
         } else if route.wrappedValue != nil {
             VStack {
-                Button(access.tr("返回"), action: back)
+                ParkBackButton(label: access.tr("返回"), action: back)
                 if model.session == nil && !model.failed {
                     ParkPageLoading()
                 } else {
@@ -3628,7 +3633,7 @@ private struct MissingRestoredSite:Identifiable {
 
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
-            HStack{Text(tr("内置站点")).font(.headline);Spacer();Button(tr("返回"),action:close)}
+            HStack { ParkBackButton(label: tr("返回"), action: close); Text(tr("内置站点")).font(.headline) }
             Text(verbatim:item.id).font(.caption).textSelection(.enabled)
             ScrollView {VStack(alignment:.leading,spacing:10) {
                 if !loading, let review {reviewFields(review)}
@@ -3794,7 +3799,7 @@ private struct MissingRestoredSite:Identifiable {
                     HStack {
                         Text(tr("备份与恢复")).font(.headline)
                         Spacer()
-                        Button(tr("完成")) { open = false }.disabled(busy)
+                        Button(tr("完成")) { open = false }.parkSecondaryAction().disabled(busy)
                     }.padding()
                     List {
                         Button(tr("创建备份")) {
@@ -3885,16 +3890,17 @@ private struct MissingRestoredSite:Identifiable {
                         Text(tr("备份会与当前数据合并：收藏与进度保留合并规则，设置会被覆盖；如果包含登录与确认状态，也会替换对应站点的当前会话。"))
                         SecureField(tr("备份密码（本机或未加密备份留空）"), text: $password)
                         HStack {
-                            Button(tr("取消"), role: .cancel) { selectedBackup = nil }
+                            Button(tr("取消"), role: .cancel) { selectedBackup = nil }.parkSecondaryAction()
                             Spacer()
                             Button(tr("恢复")) {
                                 guard let url = selectedBackup else { return }
                                 selectedBackup = nil
                                 restore(url, password: password.isEmpty ? nil : password)
                             }
+                            .parkProminentAction()
                             .disabled((selectedSize ?? 0) > BackupImportLimit.bytes)
                             .accessibilityIdentifier("backup-restore-confirm")
-                        }
+                        }.parkGlassGroup()
                     }.padding()
                     #if os(macOS)
                     .frame(minWidth: 380, minHeight: 240)
@@ -3924,17 +3930,17 @@ private struct MissingRestoredSite:Identifiable {
                             }
                         }
                         HStack {
-                            Button(tr("取消"), role: .cancel) { creating = false }
+                            Button(tr("取消"), role: .cancel) { creating = false }.parkSecondaryAction()
                             Spacer()
                             Button(tr("创建备份")) {
                                 let secret = encrypt ? password : nil
                                 creating = false
                                 change { try await session.createBackup(library: library, settings: settings, sources: sources,
                                                                          credentials: credentials, password: secret) }
-                            }.disabled((!library && !settings && !sources) ||
+                            }.parkProminentAction().disabled((!library && !settings && !sources) ||
                                       (encrypt && (password.isEmpty || !password.utf8.elementsEqual(confirmation.utf8))))
                                 .accessibilityIdentifier("backup-create-confirm")
-                        }
+                        }.parkGlassGroup()
                     }.padding()
                     .onChange(of: sources) { if !$0 { credentials = false } }
                     .onChange(of: credentials) { if $0 { encrypt = true } }
@@ -4078,7 +4084,7 @@ private extension Notification.Name {
                                 return tr("已清除 {value0} 的 Cookie").replacingOccurrences(of: "{value0}", with: selected.name)
                             }
                         }.disabled(chosen.isEmpty)
-                    }
+                    }.parkSecondaryAction().parkGlassGroup()
                 }.padding()
             }
             if !feedback.isEmpty { Text(feedback) }

@@ -155,7 +155,7 @@ import SwiftUI
   }
   var body: some View {
     VStack(alignment: .leading) {
-      HStack { Text(tr("翻译包管理")).font(.headline); Spacer(); Button(tr("返回")) { dismiss() } }
+      HStack { ParkBackButton(label: tr("返回")) { dismiss() }; Text(tr("翻译包管理")).font(.headline) }
       List {
         Toggle(tr("提醒下载标签词库"), isOn: Binding(get: { reminders }, set: { enabled in
           run {

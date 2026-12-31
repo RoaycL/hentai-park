@@ -102,8 +102,8 @@ import SwiftUI
                 }
             } else if !failed { ProgressView() }
             if failed { Button(tr("操作失败，请重试")) { revision += 1 } }
-            HStack {
-                Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+            HStack(spacing: 8) {
+                Button(tr("取消")) { dismiss() }.parkSecondaryAction().keyboardShortcut(.cancelAction)
                 Spacer()
                 Button(tr("确定")) {
                     guard let chosen, !busy else { return }
@@ -118,8 +118,8 @@ import SwiftUI
                             dismiss()
                         } catch { if epoch == toasts?.epoch { failed = true } }
                     }
-                }.keyboardShortcut(.defaultAction).disabled(chosen == nil)
-            }
+                }.parkProminentAction().keyboardShortcut(.defaultAction).disabled(chosen == nil)
+            }.parkGlassGroup()
         }.padding().disabled(busy).interactiveDismissDisabled(busy)
         .task(id: revision) {
             failed = false
@@ -372,7 +372,7 @@ private enum SiteFavoriteState: Equatable {
                 Text(tr(error))
                 if error != "本站未提供原站互动" { Button(tr("重试")) { reload += 1 } }
             }
-            Button(tr("完成")) { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(tr("完成")) { dismiss() }.parkSecondaryAction().keyboardShortcut(.cancelAction)
         }.padding().disabled(busy).interactiveDismissDisabled(busy)
         .task(id: reload) { await perform(nil) }
         .confirmationDialog(pendingLabel, isPresented: $confirmingChange, titleVisibility: .visible) {
@@ -493,6 +493,7 @@ private enum SiteFavoriteState: Equatable {
                             }
                         }
                     }
+                    .parkGlassGroup(spacing: ParkGap.s)
                     .padding(.horizontal, ParkGap.page)
                 }
             }
@@ -811,6 +812,38 @@ enum HistoryVisible {
         scope != .all || source != nil || !HistoryVisible.canClear(query: query)
     }
 
+    private var historyFilters: some View {
+        let options = appleCategoryOptions.filter { option in
+            scope == .domain(option.id) || works.contains { domain($0) == option.id }
+        }
+        let sources = Set(domainWorks.map(\.source)).sorted()
+        let sourceTitle = source ?? tr("全部站点")
+        return ParkAdaptiveToolbar { _ in
+            Menu {
+                Picker(tr("内容范围"), selection: $scope) {
+                    Text(tr("全部域")).tag(Scope.all)
+                    ForEach(options) { option in
+                        Text(tr(option.label)).tag(Scope.domain(option.id))
+                    }
+                }.pickerStyle(.inline)
+            } label: { ParkFilterLabel(title: scopeTitle) }
+            .parkFilterAction()
+            .accessibilityLabel(Text(tr("内容范围")))
+            .accessibilityValue(Text(scopeTitle))
+            Menu {
+                Picker(tr("站点"), selection: $source) {
+                    Text(tr("全部站点")).tag(String?.none)
+                    ForEach(sources, id: \.self) { key in Text(key).tag(Optional(key)) }
+                }.pickerStyle(.inline)
+            } label: { ParkFilterLabel(title: sourceTitle) }
+            .parkFilterAction()
+            .accessibilityLabel(Text(tr("站点")))
+            .accessibilityValue(Text(sourceTitle))
+        }
+        .onChange(of: scope) { _ in source = nil; clearSelection() }
+        .onChange(of: source) { _ in clearSelection() }
+    }
+
     private var visible: [LibraryWork] {
         HistoryVisible.filter(domainWorks, source: source, query: query)
     }
@@ -846,7 +879,7 @@ enum HistoryVisible {
                             let complete = HistoryVisible.all(ids, selected: selected)
                             Button(tr(complete ? "取消全选" : "全选")) {
                                 selected = HistoryVisible.toggleAll(ids, selected: selected)
-                            }.buttonStyle(.borderless).disabled(ids.isEmpty)
+                            }.parkFilterAction().disabled(ids.isEmpty)
                             let count = selected.intersection(ids).count
                             Button(tr("删除") + " · " + String(count), role: .destructive) {
                                 propose(visible.filter { selected.contains($0.libraryID) }, scope: .selection)
@@ -878,23 +911,7 @@ enum HistoryVisible {
                     }
                     .padding(.horizontal, -16)
                     ParkSearchCapsule(text: $query, placeholder: tr("搜索历史"), clearLabel: tr("清空")) {}
-                    HStack(spacing: 10) {
-                        Picker(tr("内容范围"), selection: $scope) {
-                            Text(tr("全部域")).tag(Scope.all)
-                            ForEach(appleCategoryOptions.filter { option in
-                                scope == .domain(option.id) || works.contains { domain($0) == option.id }
-                            }) { option in
-                                Text(tr(option.label)).tag(Scope.domain(option.id))
-                            }
-                        }.pickerStyle(.menu).onChange(of: scope) { _ in source = nil; clearSelection() }
-                        Picker(tr("站点"), selection: $source) {
-                            Text(tr("全部站点")).tag(String?.none)
-                            ForEach(Array(Set(domainWorks.map(\.source))).sorted(), id: \.self) { key in
-                                Text(key).tag(Optional(key))
-                            }
-                        }.pickerStyle(.menu).onChange(of: source) { _ in clearSelection() }
-                        Spacer()
-                    }
+                    historyFilters
                     if failed { Button(tr("操作失败，请重试")) { revision += 1 }.buttonStyle(ParkGlassPillButtonStyle()) }
                     if needsReview { Text(tr("历史记录已变化，本次未删除。请核对后重试。")).font(.callout) }
                     if loading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }

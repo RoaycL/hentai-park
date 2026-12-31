@@ -8,6 +8,7 @@
   - **macOS 专属体验：** 提供独立的原生 `Settings` 场景窗口（`⌘,`）与分组表单（`.formStyle(.grouped)`），菜单栏提供 `⌘1–4` 切换一级区域、`⌘F` 搜索、`⌘R` 刷新、`⌘[` 返回；图片反搜支持直接拖放图片或文件（`.onDrop`）。
   - **窗口保护：** 启用安全屏幕或应用锁时，独立设置窗口和主窗口分别判断自身是否活跃。切换窗口或离开应用时遮蔽受保护的内容并从辅助功能树隐藏。主窗口与独立设置窗口共用计划备份的失败状态，任何入口重试成功后都清除提示。
 - **Apple 语义色、材质与系统控件：**
+  - iOS 26 及以上由系统绘制导航栏、标签栏和标准弹窗的液态玻璃。自定义返回、搜索、筛选和浮动操作栏复用 `ParkDesignSystem`，相邻控件按布局间距组成 `parkGlassGroup`。浮层已提供一层玻璃时，内部按钮保留可见的操作反馈，避免叠加材质。独立弹窗重新判断导航栏与材质。旧系统保留兼容样式，正文、封面、表单和隐私遮罩保持原有底色。
   - 界面背景、卡片与分隔线使用系统语义色（iOS `systemGroupedBackground` / `secondarySystemGroupedBackground` / `separator`；macOS `windowBackgroundColor` / `controlBackgroundColor` / `separatorColor`）与系统材质，强调色通过 `.tint` 绑定用户 `seedColor`（`0` 表示跟随系统强调色）。UI Chrome 标题与控件统一使用 SF Pro 无衬线字体，衬线仅保留给无封面小说书衣与小说正文阅读。
   - 收藏与下载网格使用 `ScrollView { LazyVGrid }` 保持真实懒加载虚拟化；“我的”设置主列表使用原生 `List(.insetGrouped)`（macOS 使用 `.inset`）；浏览历史、分类管理与下载列表行提供原生 `.swipeActions`；非沉浸弹层在 iOS 16+ 适配 `.presentationDetents` 与拖拽指示条。
 - 窗口尺寸、方向或导航位置变化时保留标签页及其浏览状态。一般页面为左右安全区留出空间。全屏视频与短视频让画面延伸到边缘，操作控件避开摄像头、状态区和主屏幕指示条。

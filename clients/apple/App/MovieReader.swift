@@ -786,18 +786,22 @@ private struct MovieSpeedBadge: View {
   @State private var failed=false
   @State private var attempt=0
   var body:some View {
-    Form{
-      Button(tr("返回"),action:close)
-      Text(tr("短视频设置")).font(.headline)
+    VStack(alignment: .leading, spacing: 0) {
+      ParkSubpageHeader(title: tr("短视频设置"), backLabel: tr("返回"), back: close)
+      settings
+    }.disabled(saving).task(id: attempt) {
+      do {let v=try await session.shortVideoLimits();try Task.checkCancellation();preload=v.preload;retained=v.retained;failed=false;ready=true;changed?(preload,retained)}
+      catch{if !Task.isCancelled{failed=true}}
+    }
+  }
+  private var settings: some View {
+    Form {
       if failed {Button(tr("重试")){attempt+=1}}
       if ready {
         Stepper(value:Binding(get:{preload},set:{set(true,$0)}),in:0...20){Text(tr("预加载视频数")+" · "+String(preload))}
         Stepper(value:Binding(get:{retained},set:{set(false,$0)}),in:0...5){Text(tr("保留已看视频数")+" · "+String(retained))}
         Text(tr("提前加载后续视频，保留最近看过的视频及缓冲。仅在当前页面有效；设为 0 可关闭，数量越多占用的内存和流量越多。")).font(.caption)
       }
-    }.disabled(saving).task(id:attempt){
-      do {let v=try await session.shortVideoLimits();try Task.checkCancellation();preload=v.preload;retained=v.retained;failed=false;ready=true;changed?(preload,retained)}
-      catch{if !Task.isCancelled{failed=true}}
     }
   }
   private func set(_ ahead:Bool,_ value:Int){
@@ -1046,6 +1050,10 @@ struct MovieReader: View {
   @State private var linePlayback: (play: Bool, muted: Bool, volume: Float, rate: Float)?
   @State private var webReady = false
   @State private var webFailed = false
+  #if os(iOS)
+  @Environment(\.horizontalSizeClass) private var playlistWidth
+  @Environment(\.sizeCategory) private var playlistTextSize
+  #endif
   @Environment(\.scenePhase) private var phase
   @Environment(\.privacyObscured) private var obscured
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1115,21 +1123,7 @@ struct MovieReader: View {
           .accessibilityLabel(Text(tr("全屏")))
         }
         #endif
-        if playlistPermission != nil {
-          Menu {
-            ForEach(playlistItems) { item in
-              Button { leaveForPlaylistItem { choosePlaylistItem?(item.id) } } label: {
-                if item.id == key.workId { Label(item.title, systemImage: "checkmark") }
-                else { Text(item.title) }
-              }.disabled(item.id == key.workId)
-            }
-          } label: { Image(systemName: "list.bullet") }
-            .accessibilityLabel(Text(tr("播放列表"))).disabled(transitioned)
-          Button { leaveForPlaylistItem(playlistPrevious) } label: { Image(systemName: "backward.end") }
-            .accessibilityLabel(Text(tr("上一集"))).disabled(playlistPrevious == nil || transitioned)
-          Button { leaveForPlaylistItem(playlistNext) } label: { Image(systemName: "forward.end") }
-            .accessibilityLabel(Text(tr("下一集"))).disabled(playlistNext == nil || transitioned)
-        }
+        if playlistPermission != nil { playlistControls }
         if playback.options.count > 1, let selected = playback.selectedLine {
           Menu {
             ForEach(playback.options.indices, id: \.self) { index in
@@ -1189,10 +1183,12 @@ struct MovieReader: View {
           webReady && !webFailed && !playback.webPaused && !obscured && phase == .active)
         if webFailed {
           Button(tr("媒体播放失败") + " · " + tr("重试")) { retry += 1 }
+            .parkSecondaryAction()
         } else if !webReady {
           ProgressView()
         } else if playback.webPaused {
-          Button(tr("播放")) { playback.startWeb() }.disabled(obscured || phase != .active)
+          Button(tr("播放")) { playback.startWeb() }
+            .parkSecondaryAction().disabled(obscured || phase != .active)
         }
       } else if let player = playback.player {
         if voiceAudio {
@@ -1307,6 +1303,50 @@ struct MovieReader: View {
       }
     #endif
   }
+  private var compactPlaylist: Bool {
+    #if os(iOS)
+    playlistWidth == .compact || playlistTextSize.isAccessibilityCategory
+    #else
+    false
+    #endif
+  }
+
+  @ViewBuilder private var playlistSteps: some View {
+    Button { leaveForPlaylistItem(playlistPrevious) } label: {
+      Label(tr("上一集"), systemImage: "backward.end")
+    }.disabled(playlistPrevious == nil || transitioned)
+    Button { leaveForPlaylistItem(playlistNext) } label: {
+      Label(tr("下一集"), systemImage: "forward.end")
+    }.disabled(playlistNext == nil || transitioned)
+  }
+
+  @ViewBuilder private var playlistControls: some View {
+    Menu {
+      if compactPlaylist {
+        playlistSteps
+        Divider()
+      }
+      ForEach(playlistItems) { item in
+        Button { leaveForPlaylistItem { choosePlaylistItem?(item.id) } } label: {
+          if item.id == key.workId { Label(item.title, systemImage: "checkmark") }
+          else { Text(item.title) }
+        }.disabled(item.id == key.workId)
+      }
+    } label: { Image(systemName: "list.bullet") }
+    .accessibilityLabel(Text(tr("播放列表")))
+    #if os(iOS)
+    .buttonStyle(ParkCircleGlassButtonStyle(size: 34))
+    #endif
+    .disabled(transitioned)
+    if !compactPlaylist {
+      playlistSteps
+        .labelStyle(.iconOnly)
+        #if os(iOS)
+        .buttonStyle(ParkCircleGlassButtonStyle(size: 34))
+        #endif
+    }
+  }
+
   private func playerContent(_ player: AVPlayer) -> some View {
     movieSurface(player)
       .overlay {
@@ -1921,6 +1961,7 @@ struct MovieReader: View {
     Group {
       if failed {
         Button(tr("重试弹幕")) { retry += 1 }
+          .parkSecondaryAction()
       } else if !rows.isEmpty {
         TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : 1.0 / 30,
                                 paused: !playing || phase != .active)) { _ in
